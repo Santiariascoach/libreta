@@ -605,6 +605,27 @@ svg.exa.lg{width:min(46vw,190px);height:min(46vw,190px)}
 .act-card .ex-head{align-items:center}
 .pv-n:has(svg){width:40px;height:40px;border-radius:10px}
 .pv-n svg.exa.sm{width:40px;height:40px}
+/* Editor de rutina */
+.edsheet>*{flex-shrink:0}
+.ed-days{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.ed-days .chip{white-space:nowrap}
+.ed-list{display:flex;flex-direction:column}
+.ed-row{display:grid;grid-template-columns:40px 1fr;gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.ed-row:first-child{border-top:0}
+.ed-name{font-weight:700;font-size:15px;line-height:1.2}
+.ed-ctl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ed-ctl .step{width:34px;height:34px}
+.ed-ctl b{min-width:18px;text-align:center;font-variant-numeric:tabular-nums}
+.ed-ctl select{height:34px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:inherit;font-weight:700;padding:0 6px}
+.ed-ctl .sp{flex-basis:100%;height:0}
+.ed-ctl .sp+.ed-ic{margin-left:auto}
+.ed-ic{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-size:15px;display:grid;place-items:center}
+.ed-ic.del{color:var(--down)}
+.ed-ic:disabled{opacity:.3}
+.ed-grp{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:8px}
+.ed-pk{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;padding:7px 4px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit}
+.ed-pk small{color:var(--muted)}
+.ed-foot{position:sticky;bottom:-20px;background:var(--surface);padding:10px 0 4px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -1160,7 +1181,7 @@ function switchPhase(){
   const recent=id=>{let b=0;SESS.slice(-S.settings.days*2).forEach(s=>s.entries.forEach(en=>{if(en.id===id&&en.e1rm)b=Math.max(b,en.e1rm);}));return b;};
   Object.values(S.ex).forEach(e=>{
     const L=LIB[e.id];if(!L)return;const sc=SCHEMES[next][L.kind],oldMin=e.repMin;
-    e.sets=sc[0]+(e.bonus||0);e.repMin=sc[1];e.repMax=sc[2];e.targets=Array(e.sets).fill(e.repMin);e.fails=0;
+    if(!e.lock){e.sets=sc[0]+(e.bonus||0);e.repMin=sc[1];e.repMax=sc[2];}e.targets=Array(e.sets).fill(e.repMin);e.fails=0;
     if(e.weight!=null&&e.weight>0){const b=recent(e.id);e.weight=b&&L.kind==="main"?roundW(e,b/(1+(e.repMin+2)/30)):roundW(e,e.weight*(1+(oldMin-e.repMin)*0.025));}
     e.status="start";e.reason="Bloque "+S.block+" de "+SCHEMES[next].label.toLowerCase()+": peso recalculado para "+e.repMin+"–"+e.repMax+" reps con tu test.";
   });
@@ -1222,16 +1243,45 @@ function applyAssign(old,a){
 async function loadMine(){
   const[st,as,ss]=await Promise.all([
     sb.from("states").select("state").eq("user_id",UID).maybeSingle(),
-    sb.from("assignments").select("days,goal,ts").eq("user_id",UID).maybeSingle(),
+    sb.from("assignments").select("days,goal,ts,plan").eq("user_id",UID).maybeSingle(),
     sb.from("sessions").select("data").eq("user_id",UID).order("date",{ascending:true})]);
   if(st.error)throw st.error;
   S=st.data&&st.data.state?st.data.state:null;
   MYASSIGN=as.data||null;
   SESS=(ss.data||[]).map(r=>r.data);
   if(MYASSIGN&&(!S||S.assignTs!==MYASSIGN.ts)){const had=!!S;S=applyAssign(S,MYASSIGN);draft=null;ls.del("lh-draft");saveProfile();if(had)setTimeout(()=>toast("Tu entrenador te ha cambiado la rutina."),500);}
+  if(MYASSIGN&&MYASSIGN.plan&&S&&S.planV!==MYASSIGN.plan.v){applyPlan(S,MYASSIGN.plan);draft=null;ls.del("lh-draft");saveProfile();setTimeout(()=>toast("Tu entrenador ha ajustado tu rutina."),700);}
 }
+/* Rutina personalizada por el entrenador: cambia ejercicios, series y reps; conserva pesos e historial */
+function applyPlan(st,p){
+  const ph=st.phase||st.settings.goal||"hipertrofia";
+  st.program=p.program.map(d=>{const o={name:d.name,focus:d.focus||"",ex:d.ex.filter(id=>LIB[id])};if(d.extra)o.extra=true;return o;}).filter(d=>d.ex.length);
+  st.program.forEach(d=>d.ex.forEach(id=>{
+    if(!st.ex[id])st.ex[id]=newEx(id,SCHEMES[ph]?ph:"hipertrofia");
+    const e=st.ex[id],cf=p.ex&&p.ex[id];if(!cf)return;
+    const sc=(SCHEMES[ph]||SCHEMES.hipertrofia)[LIB[id].kind];
+    if(e.sets!==cf.sets||e.repMin!==cf.repMin||e.repMax!==cf.repMax){
+      e.sets=cf.sets;e.repMin=cf.repMin;e.repMax=cf.repMax;e.bonus=0;e.fails=0;e.targets=Array(cf.sets).fill(cf.repMin);
+      if(e.status!=="new"){e.status="start";e.reason="Tu entrenador ha ajustado este ejercicio: "+cf.sets+" series de "+cf.repMin+"–"+cf.repMax+" reps con el mismo peso.";}
+      else if(e.weight==null)e.reason="Primera vez: elige un peso con el que harías "+cf.repMax+" reps dejando 2 en recámara.";
+    }
+    if(cf.sets!==sc[0]||cf.repMin!==sc[1]||cf.repMax!==sc[2])e.lock=true;else delete e.lock;
+  }));
+  st.settings.days=Math.max(1,st.program.filter(d=>!d.extra).length);
+  if(!(st.nextDay<st.program.length))st.nextDay=0;
+  st.planV=p.v;st.rev=(st.rev||0)+1;
+}
+/* Al volver a la app, comprueba si el entrenador ha cambiado algo */
+document.addEventListener("visibilitychange",async()=>{
+  if(document.visibilityState!=="visible"||MODE!=="db"||ROLE==="coach"||!S||!UID)return;
+  if(draft&&draftTouched(draft))return;
+  try{const r=await sb.from("assignments").select("days,goal,ts,plan").eq("user_id",UID).maybeSingle();const a=r.data;if(!a)return;
+    if(a.ts!==S.assignTs){await loadMine();render();return;}
+    if(a.plan&&a.plan.v!==S.planV){MYASSIGN=a;applyPlan(S,a.plan);draft=null;ls.del("lh-draft");saveProfile();render();toast("Tu entrenador ha ajustado tu rutina.");}
+  }catch(e){}
+});
 async function loadPlayers(){
-  const[pr,st,as]=await Promise.all([sb.from("profiles").select("id,name,role,created_at"),sb.from("states").select("user_id,state"),sb.from("assignments").select("user_id,days,goal,ts")]);
+  const[pr,st,as]=await Promise.all([sb.from("profiles").select("id,name,role,created_at"),sb.from("states").select("user_id,state"),sb.from("assignments").select("user_id,days,goal,ts,plan")]);
   if(pr.error){toast("No se pudo cargar el equipo.");return;}
   const stM={},asM={};(st.data||[]).forEach(r=>{stM[r.user_id]=r.state;});(as.data||[]).forEach(r=>{asM[r.user_id]=r;});
   NAMES={};
@@ -1272,7 +1322,7 @@ document.addEventListener("submit",async ev=>{
 });
 sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY"){recovery=true;MODE="auth";render();}});
 function accountCard(){
-  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 14 · ejercicios animados</p></div>';
+  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 15 · editor de rutina para alumnos</p></div>';
 }
 async function boot(){
   MODE="loading";render();
@@ -2368,7 +2418,7 @@ function renderEquipo(){
       h+='<p class="small'+(stuck.length?"":" muted")+'">'+(stuck.length?"<strong>Estancado en:</strong> "+esc(stuck.join(", ")):"Nada estancado.")+" · Récords: "+(st.prs||0)+"</p>";
       if(st.mon){const m=st.mon,wc=m.well==null?"hold":m.well>=70?"up":m.well>=55?"hold":"down",ac=m.acwr==null?"hold":m.acwr>1.5?"down":m.acwr>1.3||m.acwr<0.8?"hold":"up";h+='<div class="mon-line"><span class="pill '+wc+'">Wellness '+(m.well==null?"—":m.well)+'</span><span class="pill '+(m.srpe==null?"hold":m.srpe>=9?"down":"up")+'">RPE sesión '+(m.srpe==null?"—":m.srpe)+'</span><span class="pill '+ac+'">Ratio carga '+(m.acwr==null?"—":fmt(m.acwr))+"</span></div>";}
     }
-    h+='<div class="field"><label>Rutina a asignar</label><div class="chips">'+[2,3,4].map(n=>'<button class="chip" data-act="as-days" data-id="'+pl.id+'" data-v="'+n+'" aria-pressed="'+(ad.days===n)+'">'+n+" días</button>").join("")+'</div><div class="chips">'+Object.keys(SCHEMES).map(k=>'<button class="chip" data-act="as-goal" data-id="'+pl.id+'" data-v="'+k+'" aria-pressed="'+(ad.goal===k)+'">'+SCHEMES[k].label+"</button>").join("")+'</div><p class="small muted">'+TEMPLATES[ad.days].map(d=>d.name).join(" · ")+'</p></div><button class="btn primary" data-act="assign" data-id="'+pl.id+'">'+(st||pl.assign?"Cambiar rutina":"Asignar rutina")+"</button>";
+    h+='<div class="field"><label>Rutina a asignar</label><div class="chips">'+[2,3,4].map(n=>'<button class="chip" data-act="as-days" data-id="'+pl.id+'" data-v="'+n+'" aria-pressed="'+(ad.days===n)+'">'+n+" días</button>").join("")+'</div><div class="chips">'+Object.keys(SCHEMES).map(k=>'<button class="chip" data-act="as-goal" data-id="'+pl.id+'" data-v="'+k+'" aria-pressed="'+(ad.goal===k)+'">'+SCHEMES[k].label+"</button>").join("")+'</div><p class="small muted">'+TEMPLATES[ad.days].map(d=>d.name).join(" · ")+'</p></div>'+(pl.assign&&pl.assign.plan?'<p class="small muted">Tiene una rutina personalizada. «Cambiar rutina» la sustituye por la plantilla estándar.</p>':"")+'<button class="btn primary" data-act="assign" data-id="'+pl.id+'">'+(st||pl.assign?"Cambiar rutina":"Asignar rutina")+"</button>"+(st||pl.assign?'<button class="btn ghost" data-act="ed-open" data-id="'+pl.id+'">✎ Editar ejercicios, series y reps</button>':"");
     if(st){h+='<button class="linkbtn" style="align-self:flex-start" data-act="p-open" data-id="'+pl.id+'">'+(openPlayer===pl.id?"Ocultar sesiones":"Ver últimas sesiones")+"</button>";
       if(openPlayer===pl.id){const ss=playerSess[pl.id];h+=ss?(ss.length?ss.slice(-6).reverse().map(x=>'<div class="hist-line num"><span>'+fdate(x.date)+" · "+esc(x.day)+"</span><span>"+x.entries.map(e=>esc(e.name)+" "+unitW(e.id,e.w)+" "+e.reps.join("/")).slice(0,3).join(" · ")+"</span></div>").join(""):'<p class="small muted">Sin sesiones todavía.</p>'):'<p class="small muted">Cargando…</p>';}}
     h+="</section>";
@@ -2377,6 +2427,61 @@ function renderEquipo(){
   return h;
 }
 
+/* ---------- Editor de rutina del alumno ---------- */
+let ed=null;
+const RANGES=[[3,5],[4,6],[5,8],[6,10],[8,12],[10,15],[12,20],[15,20]];
+const primMus=id=>{const m=MUSC[id]||{};return Object.keys(m).find(k=>m[k]===1)||Object.keys(m)[0]||"otros";};
+function edGoal(pl){const st=pl.state;return (st&&(st.phase||st.settings.goal))||(pl.assign&&pl.assign.goal)||"hipertrofia";}
+function edCfgFor(id){
+  if(ed.cfg[id])return ed.cfg[id];
+  const pl=PLAYERS.find(x=>x.id===ed.pid),e=pl.state&&pl.state.ex[id],g=edGoal(pl),sc=(SCHEMES[g]||SCHEMES.hipertrofia)[LIB[id].kind];
+  ed.cfg[id]=e?{sets:e.sets,repMin:e.repMin,repMax:e.repMax}:{sets:sc[0],repMin:sc[1],repMax:sc[2]};
+  return ed.cfg[id];
+}
+function openEditor(pid){
+  const pl=PLAYERS.find(x=>x.id===pid);if(!pl)return;
+  const p=pl.assign&&pl.assign.plan,st=pl.state;
+  let prog=p?p.program:st?st.program:TEMPLATES[(pl.assign&&pl.assign.days)||4].map(d=>({name:d.name,focus:d.focus||"",ex:d.ex}));
+  ed={pid,day:0,pick:null,cfg:p&&p.ex?JSON.parse(JSON.stringify(p.ex)):{},prog:JSON.parse(JSON.stringify(prog)),saving:false};
+  ed.prog.forEach(d=>d.ex.forEach(id=>{if(LIB[id])edCfgFor(id);}));
+  drawEditor();
+}
+function drawEditor(){
+  const m=$("#modal");if(!ed){m.hidden=true;return;}
+  const pl=PLAYERS.find(x=>x.id===ed.pid),d=ed.prog[ed.day];
+  let h='<div class="sheet edsheet" role="dialog" aria-modal="true" aria-label="Editar rutina"><div class="ex-head"><div><span class="eyebrow">Rutina de</span><h2 style="margin:0">'+esc(pname(ed.pid))+'</h2></div><button class="chip" data-act="ed-close" aria-label="Cerrar sin guardar">✕</button></div>';
+  h+='<div class="ed-days" role="tablist">'+ed.prog.map((x,i)=>'<button class="chip" role="tab" data-act="ed-day" data-v="'+i+'" aria-pressed="'+(i===ed.day)+'">'+esc(x.name)+" · "+x.ex.length+"</button>").join("")+"</div>";
+  if(ed.pick){
+    const g={};Object.keys(LIB).forEach(id=>{if(!XF.MAP[id])return;const k=primMus(id);(g[k]=g[k]||[]).push(id);});
+    h+='<div class="ex-head"><h3 style="margin:0">'+(ed.pick.mode==="swap"?"Cambiar "+esc(LIB[d.ex[ed.pick.i]].name)+" por…":"Añadir a "+esc(d.name))+'</h3><button class="linkbtn" data-act="ed-pick-x">Cancelar</button></div>';
+    const order=MUSCLES.map(x=>x[0]).filter(k=>g[k]);
+    const cur=ed.pick.mode==="swap"?primMus(d.ex[ed.pick.i]):null;
+    if(cur&&order.includes(cur)){order.splice(order.indexOf(cur),1);order.unshift(cur);}
+    order.forEach(k=>{const lbl=(MUSCLES.find(x=>x[0]===k)||[k,k])[1];
+      h+='<div class="ed-grp">'+esc(lbl)+(k===cur?" · mismo músculo":"")+"</div>"+g[k].map(id=>{const inDay=d.ex.includes(id);return'<button class="ed-pk" data-act="ed-pick" data-id="'+id+'"'+(inDay?" disabled":"")+'>'+XF.svg(id,"sm")+'<span>'+esc(LIB[id].name)+(inDay?" <small>· ya está en el día</small>":"")+"</span><small>"+({barra:"barra",manc:"mancuernas",maq:"máquina",peso:"peso corporal"}[LIB[id].equip]||"")+"</small></button>";}).join("");});
+    m.innerHTML=h+"</div>";m.hidden=false;return;
+  }
+  h+='<div class="ed-list">'+d.ex.map((id,i)=>{const cf=edCfgFor(id),rk=cf.repMin+"-"+cf.repMax;
+    const opts=RANGES.map(r=>r[0]+"-"+r[1]);if(!opts.includes(rk))opts.unshift(rk);
+    return'<div class="ed-row">'+XF.svg(id,"sm")+'<div class="ed-name">'+(i+1)+". "+esc(LIB[id].name)+'</div><div class="ed-ctl"><span class="small muted">Series</span><button class="step" data-act="ed-sets" data-id="'+id+'" data-v="-1" aria-label="Una serie menos">−</button><b>'+cf.sets+'</b><button class="step" data-act="ed-sets" data-id="'+id+'" data-v="1" aria-label="Una serie más">+</button><select data-ed-range="'+id+'" aria-label="Rango de repeticiones">'+opts.map(o=>'<option value="'+o+'"'+(o===rk?" selected":"")+">"+o.replace("-","–")+" reps</option>").join("")+'</select><span class="sp"></span><button class="ed-ic" data-act="ed-mv" data-i="'+i+'" data-v="-1" aria-label="Subir"'+(i===0?" disabled":"")+'>↑</button><button class="ed-ic" data-act="ed-mv" data-i="'+i+'" data-v="1" aria-label="Bajar"'+(i===d.ex.length-1?" disabled":"")+'>↓</button><button class="ed-ic" data-act="ed-swap" data-i="'+i+'" aria-label="Cambiar ejercicio">⇄</button><button class="ed-ic del" data-act="ed-del" data-i="'+i+'" aria-label="Quitar ejercicio"'+(d.ex.length<2?" disabled":"")+'>✕</button></div></div>';}).join("")+"</div>";
+  const sets=d.ex.reduce((a,id)=>a+edCfgFor(id).sets,0),mins=Math.round(sets*2.6+d.ex.length*3);
+  h+='<button class="btn ghost block" data-act="ed-add">＋ Añadir ejercicio</button>';
+  h+='<div class="ed-foot"><span class="small muted">'+esc(d.name)+": "+d.ex.length+" ejercicios · "+sets+" series · ≈ "+mins+' min. Las series y reps de un ejercicio valen para todos los días en que aparece. Pesos e historial se conservan.</span><button class="btn primary block" data-act="ed-save"'+(ed.saving?" disabled":"")+'>'+(ed.saving?"Guardando…":"Guardar y enviar a "+esc(pname(ed.pid).split(" ")[0]))+"</button></div></div>";
+  m.innerHTML=h;m.hidden=false;
+}
+async function saveEditor(){
+  const pl=PLAYERS.find(x=>x.id===ed.pid);if(!pl)return;
+  const ids=[];ed.prog.forEach(d=>d.ex.forEach(id=>{if(!ids.includes(id))ids.push(id);}));
+  const ex={};ids.forEach(id=>{ex[id]=edCfgFor(id);});
+  const plan={v:Date.now(),program:ed.prog.map(d=>{const o={name:d.name,focus:d.focus||"",ex:d.ex.slice()};if(d.extra)o.extra=true;return o;}),ex};
+  const a=pl.assign||{};const main=plan.program.filter(d=>!d.extra).length;
+  const row={user_id:ed.pid,days:a.days||Math.min(4,Math.max(2,main)),goal:a.goal||edGoal(pl),ts:a.ts||Date.now(),plan,updated_at:new Date().toISOString()};
+  ed.saving=true;drawEditor();
+  const r=await sb.from("assignments").upsert(row);
+  if(r.error){ed.saving=false;drawEditor();toast("No se pudo guardar la rutina.");return;}
+  pl.assign=Object.assign({},a,row);const nm=pname(ed.pid).split(" ")[0];ed=null;$("#modal").hidden=true;render();
+  toast("Rutina guardada. "+nm+" la verá al abrir la app.");
+}
 /* ---------- Imagen para stories y guion de reel ---------- */
 let storyBlob=null,storyId=null,downloader=null;
 async function initDownloads(){try{if(window.claude&&window.claude.use)downloader=await window.claude.use("downloads");}catch(e){downloader=null;}}
@@ -2529,6 +2634,17 @@ document.addEventListener("click",async ev=>{
       draft=null;ls.del("lh-draft");clearInterval(timer.iv);$("#timer").hidden=true;
       showSummary(res);window.scrollTo(0,0);break;}
     case"discard":draft=freshDraft(draft.day,draft.ready);saveDraft();toast("Sesión reiniciada");break;
+    case"ed-open":openEditor(id);return;
+    case"ed-close":ed=null;$("#modal").hidden=true;return;
+    case"ed-day":ed.day=Number(v);ed.pick=null;drawEditor();return;
+    case"ed-sets":{const cf=edCfgFor(id);cf.sets=Math.max(1,Math.min(6,cf.sets+Number(v)));drawEditor();return;}
+    case"ed-mv":{const L2=ed.prog[ed.day].ex,j=i+Number(v);if(j<0||j>=L2.length)return;[L2[i],L2[j]]=[L2[j],L2[i]];drawEditor();return;}
+    case"ed-del":{const L2=ed.prog[ed.day].ex;if(L2.length<2)return;L2.splice(i,1);drawEditor();return;}
+    case"ed-swap":ed.pick={mode:"swap",i};drawEditor();$("#modal .sheet").scrollTop=0;return;
+    case"ed-add":ed.pick={mode:"add"};drawEditor();$("#modal .sheet").scrollTop=0;return;
+    case"ed-pick-x":ed.pick=null;drawEditor();return;
+    case"ed-pick":{const L2=ed.prog[ed.day].ex;if(L2.includes(id))return;if(ed.pick.mode==="swap")L2[ed.pick.i]=id;else L2.push(id);edCfgFor(id);ed.pick=null;drawEditor();return;}
+    case"ed-save":if(ed&&!ed.saving)await saveEditor();return;
     case"close-modal":$("#modal").hidden=true;$("#modal").classList.remove("full");break;
     case"prog-ex":progEx=v;break;
     case"hist":openHist[v]=!openHist[v];break;
@@ -2570,7 +2686,7 @@ document.addEventListener("click",async ev=>{
     case"as-goal":assignDraft[id]=Object.assign({days:2,goal:"mixto"},assignDraft[id]||{},{goal:v});break;
     case"assign":{const pl=PLAYERS.find(x=>x.id===id),ad=assignDraft[id]||{days:(pl.assign&&pl.assign.days)||2,goal:(pl.assign&&pl.assign.goal)||"mixto"};
       const asg={days:ad.days,goal:ad.goal,ts:Date.now()};
-      const r=await sb.from("assignments").upsert({user_id:id,days:asg.days,goal:asg.goal,ts:asg.ts,updated_at:new Date().toISOString()});
+      const r=await sb.from("assignments").upsert({user_id:id,days:asg.days,goal:asg.goal,ts:asg.ts,plan:null,updated_at:new Date().toISOString()});
       if(r.error)toast("No se pudo asignar la rutina.");else{pl.assign=asg;toast("Rutina enviada a "+pname(id)+". La verá al abrir la app.");}break;}
     case"p-open":{if(openPlayer===id){openPlayer=null;break;}openPlayer=id;render();
       if(!playerSess[id]){const r=await sb.from("sessions").select("data").eq("user_id",id).order("date",{ascending:true});playerSess[id]=r.error?[]:r.data.map(x=>x.data);}
@@ -2589,6 +2705,7 @@ document.addEventListener("click",async ev=>{
 });
 document.addEventListener("change",ev=>{
   const t=ev.target;
+  if(t.dataset.edRange&&ed){const[a1,b1]=t.value.split("-").map(Number);const cf=edCfgFor(t.dataset.edRange);cf.repMin=a1;cf.repMax=b1;drawEditor();return;}
   if(t.dataset.w&&draft){const id=t.dataset.w;draft.items[id].w=parseNum(t.value);saveDraft();render();}
   else if(t.dataset.pw){const e=S.ex[t.dataset.pw],n=parseNum(t.value);e.weight=n;if(n!=null&&e.status==="new"){e.status="start";e.reason="Empieza en "+e.repMin+" reps por serie.";}draft=null;ls.del("lh-draft");saveProfile();render();}
   else if(t.dataset.pi){const n=parseNum(t.value);if(n&&n>0){S.ex[t.dataset.pi].inc=n;saveProfile();}render();}
