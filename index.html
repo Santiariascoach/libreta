@@ -787,6 +787,8 @@ const LIB={
   remomanc:{name:"Remo con mancuerna",kind:"acc",equip:"manc"},
   remomaq:{name:"Remo en máquina",kind:"main",equip:"maq"},
   curlpolea:{name:"Curl de bíceps en polea",kind:"acc",equip:"maq"},
+  curlalterno:{name:"Curl alterno con mancuernas",kind:"acc",equip:"manc",inc:1},
+  curlz:{name:"Curl de bíceps con barra Z",kind:"acc",equip:"maq",inc:2.5},
   curlmartillo:{name:"Curl martillo",kind:"acc",equip:"manc",inc:1},
   pressfrances:{name:"Press francés",kind:"acc",equip:"maq"}
 };
@@ -797,7 +799,7 @@ const ALTS={
   laterales:["lateralpolea"],lateralpolea:["laterales"],facepull:["pajarosmaq","pajaros"],pajaros:["pajarosmaq","facepull"],pajarosmaq:["facepull","pajaros"],
   remo:["remomaq","remomanc"],remomaq:["remo","remomanc"],remopolea:["remomaq","remomanc"],remomanc:["remomaq","remopolea"],
   jalon:["jalonneutro","remopolea"],jalonneutro:["jalon","remomaq"],dominadas:["jalonsupino","jalonneutro"],jalonsupino:["jalon","jalonneutro"],
-  curl:["curlpolea","curlmartillo"],curlpolea:["curl","curlmartillo"],curlmartillo:["curl","curlpolea"],
+  curl:["curlalterno","curlpolea","curlmartillo"],curlalterno:["curlpolea","curlz"],curlz:["curlpolea","curlalterno"],curlpolea:["curl","curlmartillo"],curlmartillo:["curl","curlpolea"],
   triceps:["tricepsnuca","pressfrances"],tricepsnuca:["pressfrances","triceps"],pressfrances:["tricepsnuca","triceps"],
   sentadilla:["hacksquat","prensa"],hacksquat:["sentadilla","prensa"],prensa:["hacksquat","bulgara"],
   bulgara:["zancadas","prensa"],zancadas:["bulgara","prensa"],cuadriceps:["bulgara","prensa"],
@@ -811,7 +813,7 @@ const MUSC=(()=>{
   return{banca:press,inclinado:press,pressmanc:press,pressmaq:press,pressinclmaq:press,aperturas:{pecho:1},
     remo:row,remopolea:row,remomanc:row,remomaq:row,dominadas:pull,jalon:pull,jalonsupino:{espalda:1,biceps:.75},jalonneutro:pull,
     militar:ohp,hombromanc:ohp,hombromaq:ohp,laterales:{hombro_lat:1},lateralpolea:{hombro_lat:1},facepull:{hombro_post:1},pajaros:{hombro_post:1},pajarosmaq:{hombro_post:1},
-    curl:{biceps:1},curlpolea:{biceps:1},curlmartillo:{biceps:1},triceps:{triceps:1},tricepsnuca:{triceps:1},pressfrances:{triceps:1},
+    curl:{biceps:1},curlalterno:{biceps:1},curlz:{biceps:1},curlpolea:{biceps:1},curlmartillo:{biceps:1},triceps:{triceps:1},tricepsnuca:{triceps:1},pressfrances:{triceps:1},
     sentadilla:{cuad:1,gluteo:.5},hacksquat:{cuad:1,gluteo:.5},prensa:{cuad:1,gluteo:.5},cuadriceps:{cuad:1},bulgara:{cuad:1,gluteo:.5},zancadas:{cuad:1,gluteo:.5},
     muerto:{gluteo:1,isquios:.5,espalda:.5},trapbar:{cuad:.5,gluteo:1,isquios:.5,espalda:.5},rumano:{isquios:1,gluteo:.5},rumanomanc:{isquios:1,gluteo:.5},
     hipthrust:{gluteo:1,isquios:.5},hipmaq:{gluteo:1},femoral:{isquios:1},femoraltumb:{isquios:1},gemelos:{gemelos:1},gemelossent:{gemelos:1}};
@@ -948,8 +950,8 @@ const dayList=dr=>dr.skip&&dr.skip.length?dayAll(dr).filter(id=>!dr.skip.include
 /* Ejercicios que más cargan cada zona */
 const PAIN={
   hombro:["Hombro",["banca","pressmanc","inclinado","pressmaq","pressinclmaq","aperturas","militar","hombromanc","hombromaq","laterales","lateralpolea","dominadas","tricepsnuca"]],
-  codo:["Codo",["pressfrances","tricepsnuca","triceps","curl","curlpolea","curlmartillo","dominadas","jalonsupino"]],
-  muneca:["Muñeca",["banca","militar","pressmanc","hombromanc","inclinado","curl","pressfrances"]],
+  codo:["Codo",["pressfrances","tricepsnuca","triceps","curl","curlalterno","curlz","curlpolea","curlmartillo","dominadas","jalonsupino"]],
+  muneca:["Muñeca",["banca","militar","pressmanc","hombromanc","inclinado","curl","curlalterno","curlz","pressfrances"]],
   cuello:["Cuello",["militar","hombromanc","hombromaq","sentadilla","dominadas"]],
   lumbar:["Zona lumbar",["muerto","trapbar","rumano","rumanomanc","remo","remomanc","sentadilla","hacksquat","zancadas","bulgara","militar"]],
   cadera:["Cadera o ingle",["sentadilla","hacksquat","prensa","bulgara","zancadas","muerto","trapbar","hipthrust","hipmaq"]],
@@ -1273,6 +1275,7 @@ const P={
  mrow:{A:sit({x:34,y:72,t:-84,th:0,s:90,ua:4,fa:4}),B:sit({x:34,y:72,t:-92,th:0,s:90,ua:160,fa:-4}),eq:J=>hnd(J.wr),pr:J=>ln([60,32],[60,58],"xm")+ln([26,75],[44,75],"xm")+ln([34,75],[34,92],"xm")+grd},
  pull:{A:sit({x:40,y:70,t:-94,ua:-84,fa:-84}),B:sit({x:40,y:70,t:-102,ua:112,fa:-76}),eq:J=>cab(J.wr,[42,2])+ln([J.wr[0]-6,J.wr[1]],[J.wr[0]+6,J.wr[1]],"xd"),pr:()=>ln([52,60],[64,60],"xm")+ln([30,73],[52,73],"xm")+ln([40,73],[40,92],"xm")+grd},
  chin:{A:sit({x:50,y:76,th:96,s:96,ua:-90,fa:-90}),B:sit({x:50,y:60,th:100,s:104,ua:150,fa:-58}),eq:J=>hnd(J.wr),pr:()=>ln([28,29.5],[72,29.5],"xm")},
+ curlbar:{A:st({x:50,ua:96,fa:96}),B:st({x:50,ua:98,fa:-62}),eq:J=>bar(J.wr),pr:()=>grd},
  curl:{A:st({x:50,ua:96,fa:96}),B:st({x:50,ua:98,fa:-62}),eq:J=>db(J.wr),pr:()=>grd},
  curlh:{A:st({x:50,ua:96,fa:96}),B:st({x:50,ua:98,fa:-62}),eq:J=>dbv(J.wr),pr:()=>grd},
  curlc:{A:st({x:46,ua:96,fa:96}),B:st({x:46,ua:98,fa:-62}),eq:J=>cab(J.wr,[66,90]),pr:()=>grd},
@@ -1314,7 +1317,7 @@ const FR={
 const MAP={sentadilla:"squat",hacksquat:"hack",prensa:"press",bulgara:"split",zancadas:"lunge",muerto:"dead",trapbar:"dead",rumano:"rdl",rumanomanc:"rdlm",hipthrust:"thrust",hipmaq:"thrustm",
  banca:"bench",pressmanc:"benchd",pressmaq:"chestm",inclinado:"incl",pressinclmaq:"inclm",aperturas:"fly",militar:"ohp",hombromanc:"ohpd",hombromaq:"ohpm",
  remo:"row",remomanc:"rowd",remopolea:"crow",remomaq:"mrow",jalon:"pull",jalonneutro:"pull",jalonsupino:"pull",dominadas:"chin",
- curl:"curl",curlmartillo:"curlh",curlpolea:"curlc",triceps:"push",tricepsnuca:"ext",pressfrances:"skull",
+ curl:"curl",curlalterno:"curl",curlz:"curlbar",curlmartillo:"curlh",curlpolea:"curlc",triceps:"push",tricepsnuca:"ext",pressfrances:"skull",
  cuadriceps:"legext",femoral:"legcurl",femoraltumb:"legcurlp",gemelos:"calf",gemelossent:"calfs",facepull:"face",
  laterales:"lat",lateralpolea:"latc",pajaros:"rear",pajarosmaq:"rearm"};
 /* 0→1→0 con pausa arriba y abajo */
@@ -1577,7 +1580,7 @@ document.addEventListener("submit",async ev=>{
 });
 sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY"){recovery=true;MODE="auth";render();}});
 function accountCard(){
-  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 18 · portada nueva y un color por sesión</p></div>';
+  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 19 · curl alterno y curl con barra Z</p></div>';
 }
 async function boot(){
   MODE="loading";render();
@@ -1619,6 +1622,15 @@ async function boot(){
     S.program.forEach(d=>d.ex.forEach(id=>{if(!S.ex[id])S.ex[id]=newEx(id,curPhase());}));
     S.tplV=5;saveProfile();ls.del("lh-draft");
     setTimeout(()=>toast("Rutina equilibrada: +1 serie de press inclinado y laterales, y laterales en polea en Torso B."),600);
+  }
+  /* 11 dic 2026: los curls del entrenador pasan a ser los que hace de verdad, con el peso que ya llevaba */
+  if(S&&ROLE==="coach"&&!S.mCurl){
+    [["Torso A","curl","curlalterno"],["Torso C","curlpolea","curlz"]].forEach(([n,a,b])=>{
+      const day=S.program.find(x=>x.name===n),k=day?day.ex.indexOf(a):-1;if(k<0||day.ex.includes(b))return;
+      day.ex[k]=b;const o=S.ex[a];
+      if(o){const e=clone(o);e.id=b;e.inc=defaultInc(LIB[b]);S.ex[b]=e;}else ensureEx(b);
+    });
+    S.mCurl=1;S.rev=(S.rev||0)+1;saveProfile();
   }
   const d=ls.get("lh-draft");
   if(S&&d&&S.program[d.day]&&dayList(d).every(id=>d.items[id]&&LIB[id]))draft=d;
