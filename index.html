@@ -629,7 +629,18 @@ svg.exa.lg{width:min(46vw,190px);height:min(46vw,190px)}
 .sw-row .ed-pk{flex:1;min-width:0;min-height:52px}.sw-row .ed-pk[disabled]{opacity:.5}
 .sw-own{width:40px;text-align:center;color:var(--accent);font-size:20px}
 #sw-q{position:sticky;top:-20px;z-index:2}
-.f-mid>.swapbtn{padding:8px 14px;align-self:center}
+.f-opts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.f-opts .swapbtn{padding:9px 14px;min-height:40px}
+.f-vis{display:flex;align-items:center;justify-content:center;gap:14px}.f-vis svg.exa.lg{width:min(36vw,150px);height:min(36vw,150px)}
+.f-body{height:min(34vw,145px);width:auto;flex:none}
+.f-mus{font-size:14px;color:var(--muted);margin-top:-8px}.f-mus b{color:var(--accent)}
+.f-vs{display:grid;grid-template-columns:1fr 1fr;width:100%;max-width:420px;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.f-vs.one{grid-template-columns:1fr}.f-vs>div{padding:9px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.f-vs .now{border-left:1px solid var(--line);background:var(--surface-2)}
+.f-vs span{font-size:12px;color:var(--muted)}.f-vs b{font-family:var(--f-display);font-size:20px;line-height:1.15}
+.f-vs i{font-style:normal;font-weight:700}.f-vs i.up{color:var(--up)}
+#focus .f-adj{gap:10px 14px}#focus .f-adj .grp{gap:6px}#focus .f-adj .grp span{min-width:0}#focus .f-adj .winput{width:66px}
+@media (max-height:880px){.f-mid{gap:10px}.f-vis svg.exa.lg,.f-body{height:106px}.f-vis svg.exa.lg{width:106px}.f-done{height:78px;flex:none}}
+@media (max-height:740px){.f-mid{gap:8px}.f-vis svg.exa.lg,.f-body{height:80px}.f-vis svg.exa.lg{width:80px}.f-big{font-size:68px}.f-done{height:68px;flex:none}}
 .ed-foot{position:sticky;bottom:-20px;background:var(--surface);padding:10px 0 4px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line)}
 /* Ajuste por wellness */
 .wz{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -951,7 +962,19 @@ function adjSummary(dr){
   a.pct=a.v0?Math.round(100*(a.v1-a.v0)/a.v0):0;return a;
 }
 function adjStreak(){let n=0;for(let k=SESS.length-1;k>=0&&SESS[k].adj;k--)n++;return n;}
-const dayAll=dr=>S.program[dr.day].ex.map(id=>(dr.swaps&&dr.swaps[id])||id);
+const origList=dr=>{const a=S.program[dr.day].ex.slice(),L=dr.later;return L&&L.length?a.sort((x,y)=>L.indexOf(x)-L.indexOf(y)):a;};
+const dayAll=dr=>origList(dr).map(id=>(dr.swaps&&dr.swaps[id])||id);
+const pendingEx=(dr,id)=>dr.items[id].done.some(d=>!d);
+const canLater=id=>{const l=dayList(draft);return pendingEx(draft,id)&&l.slice(l.indexOf(id)+1).some(x=>pendingEx(draft,x));};
+/* Máquina ocupada: el ejercicio pasa al final de la sesión de hoy, con las series que ya lleve hechas */
+function leaveLater(id){
+  if(!draft.items[id]||!canLater(id))return;
+  const l=dayList(draft),nx=l.slice(l.indexOf(id)+1).find(x=>pendingEx(draft,x));
+  const o=S.program[draft.day].ex.find(x=>((draft.swaps&&draft.swaps[x])||x)===id);
+  draft.later=(draft.later||[]).filter(x=>x!==o).concat([o]);
+  if(focusOn)focusId=nx;else actOpen=nx;
+  saveDraft();toast(LIB[id].name+" pasa al final. Ahora: "+LIB[nx].name);
+}
 const dayList=dr=>dr.skip&&dr.skip.length?dayAll(dr).filter(id=>!dr.skip.includes(id)):dayAll(dr);
 /* ---------- Molestias ---------- */
 /* Ejercicios que más cargan cada zona */
@@ -1411,12 +1434,19 @@ function progress(e,done){
     if(!excuse)e.fails++;
     if(e.fails>=2){e.weight=roundW(e,w*0.9);e.fails=0;e.targets=Array(e.sets).fill(min);e.status="down";e.reason="Dos sesiones seguidas sin llegar a "+min+" reps. Baja un 10 % y vuelve a construir: es normal y te hace volver más fuerte.";}
     else{e.targets=Array(e.sets).fill(min);e.status="hold";e.reason=excuse?"Hiciste "+list+rt+" llegando con poca recuperación: no cuenta como fallo. Repite el peso y busca "+min+" en todas.":"Hiciste "+list+rt+": alguna serie por debajo de "+min+". Repite el peso y busca "+min+" en todas. Si vuelve a pasar, la app baja el peso.";}
+  }else if(rpe!=null&&rpe>=10&&prev&&prev.w===w&&prev.rpe>=10&&prev.reps.length===reps.length&&!(done.lv>=1)&&reps.reduce((a,x)=>a+x,0)<=prev.reps.reduce((a,x)=>a+x,0)){
+    /* Dos sesiones seguidas al fallo, con el mismo peso y sin sumar reps: baja un escalón y reconstruye */
+    const nw=w>0?softW(e,.93):w;e.fails=0;
+    if(nw<w){e.weight=nw;e.status="down";e.targets=Array.from({length:e.sets},(_,i)=>Math.max(min,Math.min(max,reps[Math.min(i,reps.length-1)])));
+      e.reason="Dos sesiones seguidas al fallo sin sumar reps ("+list+"). Bajo de "+unitW(e.id,w)+" a "+unitW(e.id,nw)+": haz las mismas reps dejando 2 en recámara y vuelve a subir desde ahí.";}
+    else{e.status="hold";e.targets=Array.from({length:e.sets},(_,i)=>Math.max(min,reps[Math.min(i,reps.length-1)]-1));
+      e.reason="Dos sesiones seguidas al fallo sin sumar reps ("+list+"). El siguiente peso por debajo es un salto muy grande: mismo peso, una rep menos por serie y deja 1–2 en recámara.";}
   }else{
     e.fails=0;
     const bump=rpe!=null?(rpe<=7?2:rpe<=9?1:0):1;
     e.targets=Array.from({length:e.sets},(_,i)=>Math.min(max,(reps[i]||min)+bump));
     e.status=bump?"reps":"hold";
-    e.reason=bump?"Hiciste "+list+rt+" dentro del rango. Mismo peso"+(bump===2?" y te sobraba margen: +2 reps por serie: ":", intenta una rep más por serie: ")+e.targets.join("/")+".":"Hiciste "+list+rt+", al fallo. Mismo peso y mismas reps para consolidar antes de subir.";
+    e.reason=bump?"Hiciste "+list+rt+" dentro del rango. Mismo peso"+(bump===2?" y te sobraba margen: +2 reps por serie: ":", intenta una rep más por serie: ")+e.targets.join("/")+".":"Hiciste "+list+rt+", al fallo. Mismo peso y mismas reps para consolidar antes de subir. Si se repite sin mejorar, bajo un poco el peso.";
   }
 }
 function switchPhase(){
@@ -1600,7 +1630,7 @@ document.addEventListener("submit",async ev=>{
 });
 sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY"){recovery=true;MODE="auth";render();}});
 function accountCard(){
-  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 23 · cambia por cualquier ejercicio o crea el tuyo</p></div>';
+  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 24 · sale de los atascos, dejar para luego y pantalla de serie nueva</p></div>';
 }
 /* 20 dic 2026: tope de 12 reps y más pecho y hombro posterior en la rutina del entrenador.
    Si hay una sesión empezada hoy, espera a la siguiente vez que se abra la app. */
@@ -1719,7 +1749,7 @@ function doSwap(cur,nw,keep){
   ensureEx(nw);
   const orig=day.ex.find(id=>((draft.swaps&&draft.swaps[id])||id)===cur);
   draft.swaps=draft.swaps||{};
-  if(keep){day.ex[day.ex.indexOf(orig)]=nw;delete draft.swaps[orig];saveProfile();}
+  if(keep){day.ex[day.ex.indexOf(orig)]=nw;if(draft.later)draft.later=draft.later.map(x=>x===orig?nw:x);delete draft.swaps[orig];saveProfile();}
   else if(orig===nw)delete draft.swaps[orig];
   else draft.swaps[orig]=nw;
   delete draft.items[cur];draft.items[nw]=itemFor(nw,exLevel(nw,draft),draft);
@@ -1820,6 +1850,22 @@ function render(){
 /* ---------- Modo entreno (pantalla de serie) ---------- */
 const fmtLeft=()=>{const s=Math.max(0,Math.ceil((timer.end-Date.now())/1000));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
 function curFocusId(){const list=dayList(draft);if(focusId&&list.includes(focusId))return focusId;return list.find(x=>draft.items[x].done.some(d=>!d))||list[list.length-1];}
+/* Silueta con el músculo que trabaja: fuerte el principal, suave los que ayudan */
+const FRONT=["pecho","hombro_ant","hombro_lat","biceps","cuad","aductor"];
+function muscleFig(id){const m=MUSC[id];return m?bodySVG(m,FRONT.includes(primMus(id))?"front":"back"):"";}
+function muscleLine(id){
+  const m=MUSC[id]||{},k=primMus(id),o=Object.keys(m).filter(x=>x!==k);if(!m[k])return"";
+  return'<div class="f-mus"><b>'+musLbl(k)+"</b>"+(o.length?" · ayudan "+o.map(x=>musLbl(x).toLowerCase()).join(" y "):"")+"</div>";
+}
+/* Lo que hiciste la última vez en esta serie, junto al objetivo de hoy */
+function lastVs(id,i){
+  let en=null,d=null;for(let k=SESS.length-1;k>=0&&!en;k--){en=SESS[k].entries.find(x=>x.id===id)||null;if(en)d=SESS[k].date;}
+  const r=rxd(id,draft),tg=r.targets[i]!=null?r.targets[i]:r.targets[r.targets.length-1],set=(n,w)=>n+" × "+(LIB[id].equip==="peso"&&!w?"PC":unitW(id,w));
+  if(!en)return'<div class="f-vs one"><div><span>Primera vez</span><b>'+(r.w==null?"Elige un peso y apunta lo que hagas":"Objetivo "+set(tg,r.w))+"</b></div></div>";
+  const lr=en.reps[i]||0,dw=r.w!=null?Math.round((r.w-en.w)*100)/100:0,dr=tg-lr;
+  const diff=r.w==null?"":dw?(dw>0?"+":"−")+fmt(Math.abs(dw))+" kg":!lr?"":dr?(dr>0?"+":"−")+Math.abs(dr)+(Math.abs(dr)===1?" rep":" reps"):"igual";
+  return'<div class="f-vs"><div><span>Última vez · '+fshort(d)+'</span><b class="num">'+(lr?set(lr,en.w):"—")+'</b></div><div class="now"><span>Objetivo hoy'+(diff?' <i class="'+(dw>0||(!dw&&dr>0)?"up":"")+'">'+diff+"</i>":"")+'</span><b class="num">'+(r.w==null?tg+" reps":set(tg,r.w))+"</b></div></div>";
+}
 function renderFocus(){
   const el=$("#focus");
   if(!focusOn||!S||!draft||view!=="hoy"){el.hidden=true;document.body.classList.remove("focusing");return;}
@@ -1830,12 +1876,14 @@ function renderFocus(){
   if(allDone&&!resting){
     h+='<div class="f-sets">TODO HECHO</div><div class="f-name">Sesión completa</div><p class="muted">Guarda la sesión y la app calcula tus pesos para la próxima vez.</p><button class="f-done" data-act="finish">'+(confirmFinish?"Toca otra vez":"Guardar sesión")+"</button>";
   }else{
-    h+=(resting?"":XF.svg(id,"lg"))+'<div class="f-name">'+esc(L.name)+"</div>"+(!resting&&!it.done.some(Boolean)?'<button class="swapbtn" data-act="swap-open" data-id="'+id+'">⇄ Cambiar ejercicio</button>':"");
+    h+=(resting?"":'<div class="f-vis">'+XF.svg(id,"lg")+muscleFig(id)+"</div>")+'<div class="f-name">'+esc(L.name)+"</div>"+(resting?"":muscleLine(id));
+    const bt=resting?"":(!it.done.some(Boolean)?'<button class="swapbtn" data-act="swap-open" data-id="'+id+'">⇄ Cambiar</button>':"")+(canLater(id)?'<button class="swapbtn" data-act="later" data-id="'+id+'">↓ Dejar para luego</button>':"");
+    if(bt)h+='<div class="f-opts">'+bt+"</div>";
     if(resting){
       const ni=i<0?null:i;
       h+='<div class="f-rest">'+restRing()+'<div class="f-next">'+(ni==null?"Siguiente ejercicio":"Siguiente: serie "+(ni+1)+" · "+it.reps[ni]+" × "+unitW(id,it.w))+'</div></div><div class="f-adj"><button class="btn ghost" data-act="t-add">+30 s</button><button class="btn ghost" data-act="t-skip">Saltar descanso</button></div>'+(ni!=null&&it.done.some(Boolean)?rpeHTML(id,it,true):"");
     }else if(i>=0){
-      h+='<div class="f-sets">SERIE '+(i+1)+" DE "+it.done.length+'</div><div class="f-big">'+it.reps[i]+"<small>×</small>"+(it.w==null?"<small>?</small>":L.equip==="peso"&&!it.w?"<small>PC</small>":fmt(it.w)+"<small>kg</small>")+"</div>";
+      h+='<div class="f-sets">SERIE '+(i+1)+" DE "+it.done.length+'</div><div class="f-big">'+it.reps[i]+"<small>×</small>"+(it.w==null?"<small>?</small>":L.equip==="peso"&&!it.w?"<small>PC</small>":fmt(it.w)+"<small>kg</small>")+"</div>"+lastVs(id,i);
       h+='<div class="f-adj"><div class="grp"><span>Reps</span><button class="step" data-act="r-" data-id="'+id+'" data-i="'+i+'" aria-label="Una rep menos">−</button><button class="step" data-act="r+" data-id="'+id+'" data-i="'+i+'" aria-label="Una rep más">+</button></div><div class="grp"><span>Peso</span><button class="step" data-act="w-" data-id="'+id+'" aria-label="Bajar 1 kg">−</button><input class="winput" id="fw-'+id+'" inputmode="decimal" data-w="'+id+'" value="'+(it.w==null?"":fmt(it.w))+'" placeholder="kg" aria-label="Peso en kg"><button class="step" data-act="w+" data-id="'+id+'" aria-label="Subir 1 kg">+</button></div></div>';
       h+='<button class="f-done" data-act="done" data-id="'+id+'" data-i="'+i+'">✓ HECHA</button>';
     }
@@ -1863,9 +1911,9 @@ function muscleSets(){
   S.program.filter(d=>!d.extra).forEach(d=>d.ex.forEach(id=>{const m=MUSC[id]||{},e=ensureEx(id);Object.keys(m).forEach(k=>{plan[k]+=e.sets*m[k];});}));
   return{done,plan};
 }
-function bodySVG(vals){
+function bodySVG(vals,only){
   const T={};MUSCLES.forEach(([k,,t])=>{T[k]=t;});
-  const f=k=>{const lv=Math.min(1,(vals[k]||0)/T[k]);return'fill="'+heat(lv)+'" fill-opacity="'+(lv<.05?1:0.55+0.45*lv).toFixed(2)+'" stroke="var(--line)"';};
+  const f=k=>{if(only){const v=vals[k]||0;return v?'fill="var(--accent)" fill-opacity="'+(v>=1?1:.38)+'" stroke="var(--line)"':n;}const lv=Math.min(1,(vals[k]||0)/T[k]);return'fill="'+heat(lv)+'" fill-opacity="'+(lv<.05?1:0.55+0.45*lv).toFixed(2)+'" stroke="var(--line)"';};
   const n='fill="var(--surface-2)" stroke="var(--line)"';
   const fig=(x,back)=>{const X=v=>v+x;let g='<circle cx="'+X(65)+'" cy="20" r="13" '+n+'/><rect x="'+X(59)+'" y="32" width="12" height="9" rx="3" '+n+'/>';
     if(!back){
@@ -1885,9 +1933,11 @@ function bodySVG(vals){
       g+='<rect x="'+X(46)+'" y="142" width="18" height="42" rx="9" '+f("isquios")+'/><rect x="'+X(66)+'" y="142" width="18" height="42" rx="9" '+f("isquios")+'/>';
       g+='<ellipse cx="'+X(55)+'" cy="208" rx="7.5" ry="20" '+f("gemelos")+'/><ellipse cx="'+X(75)+'" cy="208" rx="7.5" ry="20" '+f("gemelos")+'/>';
     }
+    if(only&&!back&&vals.aductor)g+='<rect x="'+X(57)+'" y="128" width="7" height="40" rx="3.5" '+f("aductor")+'/><rect x="'+X(66)+'" y="128" width="7" height="40" rx="3.5" '+f("aductor")+'/>';
     g+='<rect x="'+X(23)+'" y="101" width="10" height="30" rx="5" '+n+'/><rect x="'+X(97)+'" y="101" width="10" height="30" rx="5" '+n+'/>';
-    g+='<text x="'+X(65)+'" y="252" text-anchor="middle" font-size="12" fill="var(--muted)">'+(back?"Espalda":"Frente")+"</text>";
+    if(!only)g+='<text x="'+X(65)+'" y="252" text-anchor="middle" font-size="12" fill="var(--muted)">'+(back?"Espalda":"Frente")+"</text>";
     return g;};
+  if(only)return'<svg class="f-body" viewBox="18 4 94 234" aria-hidden="true">'+fig(0,only==="back")+"</svg>";
   return '<svg viewBox="0 0 260 260" role="img" aria-label="Mapa de músculos trabajados">'+fig(0,false)+fig(130,true)+"</svg>";
 }
 function muscleCard(){
@@ -2018,7 +2068,7 @@ function coachContext(){
   if(draft&&isWell(draft.ready))L.push("Wellness de hoy: "+wellScore(draft.ready)+"/100 ("+WELL.map(([k,l])=>l+" "+draft.ready[k]+"/5").join(", ")+").");
   return L.join("\n");
 }
-const COACH_RULES="Eres el entrenador personal de fuerza del usuario dentro de su app de gimnasio. Responde en español de España, directo y práctico, en 180 palabras como máximo, usando sus números reales. Puedes usar **negritas** y listas con guiones. La app aplica doble progresión: mantiene el peso y suma reps hasta el tope del rango en todas las series, entonces sube el peso; si dos sesiones seguidas no llega al mínimo, baja un 10 %; hay descarga periódica. Antes de cada sesión rellena un cuestionario wellness (sueño, energía, agujetas, estrés, ánimo; 0–100) que ajusta la carga del día; registra el RPE (escala de repeticiones en recámara) de cada ejercicio, que modula la progresión, y el RPE de sesión con la escala de Borg CR-10, con el que se calcula la carga interna (RPE × minutos, en UA) y el ratio de carga aguda:crónica (óptimo 0,8–1,3, riesgo por encima de 1,5). Cuando propongas cambios, di exactamente qué tocar en la app (cambiar un ejercicio con ⇄ Cambiar, ajustar el peso en Programa, marcar un día suave). Si menciona dolor o lesión, no diagnostiques: propone alternativas sin dolor y recomienda ver a un fisioterapeuta si persiste. No inventes datos que no estén abajo.";
+const COACH_RULES="Eres el entrenador personal de fuerza del usuario dentro de su app de gimnasio. Responde en español de España, directo y práctico, en 180 palabras como máximo, usando sus números reales. Puedes usar **negritas** y listas con guiones. La app aplica doble progresión: mantiene el peso y suma reps hasta el tope del rango en todas las series, entonces sube el peso; si dos sesiones seguidas no llega al mínimo, baja un 10 %; si repite dos sesiones a RPE 10 sin sumar reps, baja un 5–10 %; hay descarga periódica. Antes de cada sesión rellena un cuestionario wellness (sueño, energía, agujetas, estrés, ánimo; 0–100) que ajusta la carga del día; registra el RPE (escala de repeticiones en recámara) de cada ejercicio, que modula la progresión, y el RPE de sesión con la escala de Borg CR-10, con el que se calcula la carga interna (RPE × minutos, en UA) y el ratio de carga aguda:crónica (óptimo 0,8–1,3, riesgo por encima de 1,5). Cuando propongas cambios, di exactamente qué tocar en la app (cambiar un ejercicio con ⇄ Cambiar, ajustar el peso en Programa, marcar un día suave). Si menciona dolor o lesión, no diagnostiques: propone alternativas sin dolor y recomienda ver a un fisioterapeuta si persiste. No inventes datos que no estén abajo.";
 const QUICK=["¿Qué ejercicio tengo más estancado y qué hago?","Analiza mi última semana de entreno","¿Cómo voy de volumen por grupo muscular?","Tengo molestias en el hombro, ¿qué cambio?"];
 function mdLite(t){return esc(t).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>");}
 function chatHTML(){return coachMsgs.map(m=>'<div class="msg '+(m.role==="user"?"u":"a")+(m.wait?" wait":"")+'">'+(m.wait&&!m.content?"Pensando…":mdLite(m.content))+"</div>").join("");}
@@ -2405,7 +2455,7 @@ function exCardActive(id,lv,list,expanded){
     const sub=allDone?it.reps.join("/")+" · "+unitW(id,it.w):nDone?nDone+"/"+it.done.length+" series · "+unitW(id,it.w):repTxtOf(r)+" · "+unitW(id,it.w);
     return'<button class="act-row'+(allDone?" done":"")+'" data-act="ex-open" data-id="'+id+'"><span class="act-ic">'+(allDone?"✓":(list.indexOf(id)+1))+'</span><span class="pv-main"><b>'+esc(L.name)+'</b><span class="small muted num">'+sub+"</span></span><span class=\"act-chev\">›</span></button>";
   }
-  let h='<section class="card act-card" aria-label="'+esc(L.name)+'"><div class="ex-head">'+XF.svg(id,"md")+'<div style="min-width:0;flex:1"><div class="ex-name">'+esc(L.name)+'</div><div class="small muted">Rango '+e.repMin+"–"+e.repMax+" reps · +"+fmt(e.inc)+" kg al subir"+(swapped?" · cambiado solo hoy":"")+'</div></div><div class="head-r"><span class="pill '+r.status+'">'+(STATUS_LBL[r.status]||"")+"</span>"+(!nDone?'<button class="swapbtn" data-act="swap-open" data-id="'+id+'">⇄ Cambiar</button>':"")+"</div></div>"+
+  let h='<section class="card act-card" aria-label="'+esc(L.name)+'"><div class="ex-head">'+XF.svg(id,"md")+'<div style="min-width:0;flex:1"><div class="ex-name">'+esc(L.name)+'</div><div class="small muted">Rango '+e.repMin+"–"+e.repMax+" reps · +"+fmt(e.inc)+" kg al subir"+(swapped?" · cambiado solo hoy":"")+'</div></div><div class="head-r"><span class="pill '+r.status+'">'+(STATUS_LBL[r.status]||"")+"</span>"+(!nDone?'<button class="swapbtn" data-act="swap-open" data-id="'+id+'">⇄ Cambiar</button>':"")+(canLater(id)?'<button class="swapbtn" data-act="later" data-id="'+id+'">↓ Para luego</button>':"")+"</div></div>"+
   '<div class="rx num">'+repTxtOf(r)+"<small>reps · "+unitW(id,r.w)+"</small></div>"+(r.adj?'<p class="small muted">'+esc(r.reason)+"</p>":"");
   h+=painBox(id);
   if(L.equip==="barra")h+=platesHTML(it.w)+(nDone?"":warmupHTML(id,it.w));
@@ -2772,7 +2822,7 @@ function renderPlan(){
   h+='<div class="card"><h2>Tu ficha</h2><p class="small muted">Tu foto sale en la carta de atleta, y tu peso sirve para medir tu nivel de fuerza (de principiante a élite).</p>'+
   '<div class="ph-row">'+(st.photo?'<img class="ph-mini" src="'+esc(st.photo)+'" alt="Tu foto de perfil">':'<div class="ph-mini ph-empty">Sin foto</div>')+'<div class="ph-btns"><label class="btn ghost ph-up">'+(st.photo?"Cambiar foto":"Subir foto")+'<input type="file" accept="image/*" data-photo="1" hidden></label>'+(st.photo?'<button class="linkbtn" data-act="photo-del">Quitar foto</button>':"")+"</div></div>"+
   '<div class="grid2"><div class="field"><label for="bw">Peso corporal (kg)</label><input class="tinput num" id="bw" data-bw="1" inputmode="decimal" value="'+(st.bw?fmt(st.bw):"")+'" placeholder="kg"></div><div class="field"><label for="ht">Altura (cm)</label><input class="tinput num" id="ht" data-ht="1" inputmode="decimal" value="'+(st.height||"")+'" placeholder="cm"></div></div></div>';
-  h+='<div class="card"><h2>Cómo decide la app</h2><p class="small">Cada ejercicio tiene un <strong>rango de reps</strong>. Mantienes el peso y sumas reps sesión a sesión. Cuando llegas al <strong>tope del rango en todas las series</strong> (12 en los accesorios), sube el peso y vuelves al mínimo. Si esas 12 te costaron RPE 9 o 10, las repites una vez antes de subir. Con RPE 7 o menos, el salto es doble. Si dos sesiones seguidas no llegas al mínimo, baja un 10 %. Cada '+(st.deloadEvery||"—")+" semanas toca descarga.</p></div>";
+  h+='<div class="card"><h2>Cómo decide la app</h2><p class="small">Cada ejercicio tiene un <strong>rango de reps</strong>. Mantienes el peso y sumas reps sesión a sesión. Cuando llegas al <strong>tope del rango en todas las series</strong> (12 en los accesorios), sube el peso y vuelves al mínimo. Si esas 12 te costaron RPE 9 o 10, las repites una vez antes de subir. Con RPE 7 o menos, el salto es doble. Si dos sesiones seguidas no llegas al mínimo, baja un 10 %. Si repites dos sesiones al fallo con el mismo peso y sin sumar reps, baja entre un 5 y un 10 % para salir del atasco. Cada '+(st.deloadEvery||"—")+" semanas toca descarga.</p></div>";
   S.program.forEach((d,di)=>{
     h+='<div class="card"><h3 style="--sc:'+dayColor(di)+'"><i class="sdot"></i>'+esc(d.name)+'</h3>'+(d.focus?'<p class="small muted">'+esc(d.focus)+'</p>':"")+'<div class="ex-row small muted" style="border-top:0;padding-top:0"><span>Ejercicio</span><span>Peso</span><span>Salto</span></div>'+d.ex.map(id=>{const e=S.ex[id];return '<div class="ex-row"><div class="nm">'+esc(LIB[id].name)+"<span>"+e.sets+"×"+e.repMin+"–"+e.repMax+(e.last?" · última: "+e.last.reps.join("/"):"")+'</span></div><input class="tinput num" aria-label="Peso de '+esc(LIB[id].name)+'" id="pw-'+di+"-"+id+'" data-pw="'+id+'" inputmode="decimal" value="'+(e.weight==null?"":fmt(e.weight))+'" placeholder="kg"><input class="tinput num" aria-label="Salto de peso de '+esc(LIB[id].name)+'" id="pi-'+di+"-"+id+'" data-pi="'+id+'" inputmode="decimal" value="'+fmt(e.inc)+'"></div>';}).join("")+"</div>";
   });
@@ -3080,6 +3130,7 @@ document.addEventListener("click",async ev=>{
     case"rpe-adj":{const e=S.ex[id];it.w=v==="down"?roundW(e,it.w*0.95):Math.round(((it.w||0)+e.inc)*100)/100;it.adjDone=true;saveDraft();toast("Peso de las series que quedan: "+unitW(id,it.w));break;}
     case"srpe":{const s=SESS.find(x=>x.id===id);if(!s)break;s.srpe=Number(v);s.load=sessLoad(s);saveSession(s);updMon();saveProfile();const box=document.getElementById("borg-"+id);if(box&&!$("#modal").hidden&&$("#modal").contains(box)){box.outerHTML=srpeBox(s);return;}break;}
     case"soft-week":{S.softUntil=softWeekOn()?null:Date.now()+7*DAY;if(draft&&!draftTouched(draft))applyReady();saveProfile();toast(S.softUntil?"Semana de descarga activada: 7 días":"Semana de descarga desactivada");break;}
+    case"later":leaveLater(id);break;
     case"swap-open":sw={id,q:"",mode:"list"};swapKeep=false;drawSwap();return;
     case"swap-keep":swapKeep=!swapKeep;t.setAttribute("aria-pressed",swapKeep);t.textContent=swapKeepTxt();return;
     case"swap":{if(!sw||!draft||!draft.items[sw.id])return;const c=sw.id;closeSwap();doSwap(c,v,swapKeep);break;}
