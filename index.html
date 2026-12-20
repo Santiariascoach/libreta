@@ -775,6 +775,7 @@ const LIB={
   rumanomanc:{name:"Peso muerto rumano con mancuernas",kind:"main",equip:"manc",lower:true},
   hipmaq:{name:"Hip thrust en máquina",kind:"main",equip:"maq",lower:true,inc:5},
   femoraltumb:{name:"Curl femoral tumbado",kind:"acc",equip:"maq",lower:true},
+  aductormaq:{name:"Aductor en máquina",kind:"acc",equip:"maq",lower:true},
   gemelossent:{name:"Gemelos sentado",kind:"acc",equip:"maq",lower:true},
   pressmaq:{name:"Press de pecho en máquina",kind:"main",equip:"maq"},
   pressinclmaq:{name:"Press inclinado en máquina",kind:"acc",equip:"maq"},
@@ -817,7 +818,7 @@ const MUSC=(()=>{
     curl:{biceps:1},curlalterno:{biceps:1},curlz:{biceps:1},curlpolea:{biceps:1},curlmartillo:{biceps:1},triceps:{triceps:1},tricepsnuca:{triceps:1},pressfrances:{triceps:1},
     sentadilla:{cuad:1,gluteo:.5},hacksquat:{cuad:1,gluteo:.5},prensa:{cuad:1,gluteo:.5},cuadriceps:{cuad:1},bulgara:{cuad:1,gluteo:.5},zancadas:{cuad:1,gluteo:.5},
     muerto:{gluteo:1,isquios:.5,espalda:.5},trapbar:{cuad:.5,gluteo:1,isquios:.5,espalda:.5},rumano:{isquios:1,gluteo:.5},rumanomanc:{isquios:1,gluteo:.5},
-    hipthrust:{gluteo:1,isquios:.5},hipmaq:{gluteo:1},femoral:{isquios:1},femoraltumb:{isquios:1},gemelos:{gemelos:1},gemelossent:{gemelos:1}};
+    hipthrust:{gluteo:1,isquios:.5},hipmaq:{gluteo:1},femoral:{isquios:1},femoraltumb:{isquios:1},gemelos:{gemelos:1},gemelossent:{gemelos:1},aductormaq:{aductor:1}};
 })();
 const SLEEP=[["bien","Bien",0],["regular","Regular",1],["mal","Mal",2]];
 const LOAD=[["fresco","Fresco",0],["cargado","Algo cargado",1],["muy","Muy cargado",2]];
@@ -955,7 +956,7 @@ const PAIN={
   muneca:["Muñeca",["banca","militar","pressmanc","hombromanc","inclinado","curl","curlalterno","curlz","pressfrances"]],
   cuello:["Cuello",["militar","hombromanc","hombromaq","sentadilla","dominadas"]],
   lumbar:["Zona lumbar",["muerto","trapbar","rumano","rumanomanc","remo","remomanc","sentadilla","hacksquat","zancadas","bulgara","militar"]],
-  cadera:["Cadera o ingle",["sentadilla","hacksquat","prensa","bulgara","zancadas","muerto","trapbar","hipthrust","hipmaq"]],
+  cadera:["Cadera o ingle",["sentadilla","hacksquat","prensa","bulgara","zancadas","muerto","trapbar","hipthrust","hipmaq","aductormaq"]],
   rodilla:["Rodilla",["sentadilla","hacksquat","prensa","bulgara","zancadas","cuadriceps","trapbar"]],
   isquios:["Isquios",["rumano","rumanomanc","muerto","trapbar","femoral","femoraltumb","hipthrust"]],
   tobillo:["Tobillo o gemelo",["gemelos","gemelossent","sentadilla","hacksquat","zancadas","bulgara"]]
@@ -1295,7 +1296,8 @@ const P={
 function front(k,o){
   const cx=50,sy=40,hip=62,arm=o.arm,yA=o.y||0;
   let h='<line x1="'+cx+'" y1="'+(30+yA)+'" x2="'+cx+'" y2="'+(hip+yA)+'" class="xb"/>'+ci([cx,23+yA],5.5,"xh");
-  if(o.sit)h+=pl([[cx-5,hip],[cx-9,hip+4],[cx-9,G]],"xb")+pl([[cx+5,hip],[cx+9,hip+4],[cx+9,G]],"xb")+ln([cx-16,hip+2],[cx+16,hip+2],"xm")+ln([cx-6,sy-6],[cx+6,sy-6],"xm");
+  if(o.add){const w=lerp(22,6,k);h+=pl([[cx-5,hip],[cx-w,hip+9],[cx-w,G]],"xb")+pl([[cx+5,hip],[cx+w,hip+9],[cx+w,G]],"xb")+ln([cx-16,hip+2],[cx+16,hip+2],"xm")+ln([cx-6,sy-6],[cx+6,sy-6],"xm")+hnd([cx-w+3,hip+10])+hnd([cx+w-3,hip+10]);}
+  else if(o.sit)h+=pl([[cx-5,hip],[cx-9,hip+4],[cx-9,G]],"xb")+pl([[cx+5,hip],[cx+9,hip+4],[cx+9,G]],"xb")+ln([cx-16,hip+2],[cx+16,hip+2],"xm")+ln([cx-6,sy-6],[cx+6,sy-6],"xm");
   else h+=pl([[cx-6,G],[cx-4,hip],[cx+4,hip],[cx+6,G]],"xb");
   const sL=[cx-7,sy-6+yA],sR=[cx+7,sy-6+yA];
   const ang=lerp(o.a0,o.a1,k);/* 90 abajo, 0 horizontal */
@@ -1310,6 +1312,7 @@ function front(k,o){
   return h+(o.sit?"":grd);
 }
 const FR={
+ adduct:{a0:75,a1:75,r0:.8,r1:.8,eq:"",sit:1,add:1},
  flym:{a0:0,a1:0,r0:1,r1:.2,eq:"hnd",sit:1},
  fly:{a0:8,a1:12,r0:1,r1:.22,eq:"cab2"},
  lat:{a0:84,a1:-4,r0:1,r1:1,eq:"db"},
@@ -1320,7 +1323,7 @@ const MAP={sentadilla:"squat",hacksquat:"hack",prensa:"press",bulgara:"split",za
  banca:"bench",pressmanc:"benchd",pressmaq:"chestm",inclinado:"incl",pressinclmaq:"inclm",aperturas:"fly",aperturasmaq:"flym",militar:"ohp",hombromanc:"ohpd",hombromaq:"ohpm",
  remo:"row",remomanc:"rowd",remopolea:"crow",remomaq:"mrow",jalon:"pull",jalonneutro:"pull",jalonsupino:"pull",dominadas:"chin",
  curl:"curl",curlalterno:"curl",curlz:"curlbar",curlmartillo:"curlh",curlpolea:"curlc",triceps:"push",tricepsnuca:"ext",pressfrances:"skull",
- cuadriceps:"legext",femoral:"legcurl",femoraltumb:"legcurlp",gemelos:"calf",gemelossent:"calfs",facepull:"face",
+ cuadriceps:"legext",femoral:"legcurl",femoraltumb:"legcurlp",gemelos:"calf",gemelossent:"calfs",aductormaq:"adduct",facepull:"face",
  laterales:"lat",lateralpolea:"latc",pajaros:"rear",pajarosmaq:"rearm"};
 /* 0→1→0 con pausa arriba y abajo */
 const phase=t=>{const c=(t%2600)/2600;let k=c<.12?0:c<.5?(c-.12)/.38:c<.62?1:1-(c-.62)/.38;return k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;};
@@ -1489,8 +1492,10 @@ async function loadMine(){
   MYASSIGN=as.data||null;
   SESS=(ss.data||[]).map(r=>r.data);
   if(MYASSIGN&&(!S||S.assignTs!==MYASSIGN.ts)){const had=!!S;S=applyAssign(S,MYASSIGN);draft=null;ls.del("lh-draft");saveProfile();if(had)setTimeout(()=>toast("Tu entrenador te ha cambiado la rutina."),500);}
-  if(MYASSIGN&&MYASSIGN.plan&&S&&S.planV!==MYASSIGN.plan.v){applyPlan(S,MYASSIGN.plan);draft=null;ls.del("lh-draft");saveProfile();setTimeout(()=>toast("Tu entrenador ha ajustado tu rutina."),700);}
+  if(MYASSIGN&&MYASSIGN.plan&&S&&planPending(S,MYASSIGN.plan)){applyPlan(S,MYASSIGN.plan);draft=null;ls.del("lh-draft");saveProfile();setTimeout(()=>toast("Tu entrenador ha ajustado tu rutina."),700);}
 }
+/* Hay plan nuevo, o una versión vieja de la app lo aplicó sin conocer algún ejercicio */
+const planPending=(st,p)=>st.planV!==p.v||p.program.some(d=>d.ex.some(id=>LIB[id]&&!st.ex[id]));
 /* Rutina personalizada por el entrenador: cambia ejercicios, series y reps; conserva pesos e historial */
 function applyPlan(st,p){
   const ph=st.phase||st.settings.goal||"hipertrofia";
@@ -1516,7 +1521,7 @@ document.addEventListener("visibilitychange",async()=>{
   if(draft&&draftTouched(draft))return;
   try{const r=await sb.from("assignments").select("days,goal,ts,plan").eq("user_id",UID).maybeSingle();const a=r.data;if(!a)return;
     if(a.ts!==S.assignTs){await loadMine();render();return;}
-    if(a.plan&&a.plan.v!==S.planV){MYASSIGN=a;applyPlan(S,a.plan);draft=null;ls.del("lh-draft");saveProfile();render();toast("Tu entrenador ha ajustado tu rutina.");}
+    if(a.plan&&planPending(S,a.plan)){MYASSIGN=a;applyPlan(S,a.plan);draft=null;ls.del("lh-draft");saveProfile();render();toast("Tu entrenador ha ajustado tu rutina.");}
   }catch(e){}
 });
 let TEAMSESS={};
@@ -1589,7 +1594,7 @@ document.addEventListener("submit",async ev=>{
 });
 sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY"){recovery=true;MODE="auth";render();}});
 function accountCard(){
-  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 21 · peso arriba a las 12 reps, más pecho y hombro posterior, aperturas en máquina</p></div>';
+  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 22 · aductor en máquina y subida de peso a las 12 reps</p></div>';
 }
 /* 20 dic 2026: tope de 12 reps y más pecho y hombro posterior en la rutina del entrenador.
    Si hay una sesión empezada hoy, espera a la siguiente vez que se abra la app. */
@@ -2848,10 +2853,10 @@ function drawEditor(){
   if(ed.pick){
     const g={};Object.keys(LIB).forEach(id=>{if(!XF.MAP[id])return;const k=primMus(id);(g[k]=g[k]||[]).push(id);});
     h+='<div class="ex-head"><h3 style="margin:0">'+(ed.pick.mode==="swap"?"Cambiar "+esc(LIB[d.ex[ed.pick.i]].name)+" por…":"Añadir a "+esc(d.name))+'</h3><button class="linkbtn" data-act="ed-pick-x">Cancelar</button></div>';
-    const order=MUSCLES.map(x=>x[0]).filter(k=>g[k]);
+    const order=MUSCLES.map(x=>x[0]).concat("aductor").filter(k=>g[k]);
     const cur=ed.pick.mode==="swap"?primMus(d.ex[ed.pick.i]):null;
     if(cur&&order.includes(cur)){order.splice(order.indexOf(cur),1);order.unshift(cur);}
-    order.forEach(k=>{const lbl=(MUSCLES.find(x=>x[0]===k)||[k,k])[1];
+    order.forEach(k=>{const lbl=k==="aductor"?"Aductor":(MUSCLES.find(x=>x[0]===k)||[k,k])[1];
       h+='<div class="ed-grp">'+esc(lbl)+(k===cur?" · mismo músculo":"")+"</div>"+g[k].map(id=>{const inDay=d.ex.includes(id);return'<button class="ed-pk" data-act="ed-pick" data-id="'+id+'"'+(inDay?" disabled":"")+'>'+XF.svg(id,"sm")+'<span>'+esc(LIB[id].name)+(inDay?" <small>· ya está en el día</small>":"")+"</span><small>"+({barra:"barra",manc:"mancuernas",maq:"máquina",peso:"peso corporal"}[LIB[id].equip]||"")+"</small></button>";}).join("");});
     m.innerHTML=h+"</div>";m.hidden=false;return;
   }
