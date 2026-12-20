@@ -779,6 +779,7 @@ const LIB={
   pressmaq:{name:"Press de pecho en máquina",kind:"main",equip:"maq"},
   pressinclmaq:{name:"Press inclinado en máquina",kind:"acc",equip:"maq"},
   aperturas:{name:"Aperturas en polea",kind:"acc",equip:"maq"},
+  aperturasmaq:{name:"Aperturas en máquina (contractora)",kind:"acc",equip:"maq"},
   hombromanc:{name:"Press de hombro con mancuernas",kind:"main",equip:"manc"},
   hombromaq:{name:"Press de hombro en máquina",kind:"main",equip:"maq"},
   lateralpolea:{name:"Elevación lateral en polea",kind:"acc",equip:"maq"},
@@ -794,7 +795,7 @@ const LIB={
 };
 /* Ejercicios equivalentes: mismo músculo y patrón de movimiento */
 const ALTS={
-  banca:["pressmaq","pressmanc"],pressmanc:["pressmaq","banca"],inclinado:["pressinclmaq","aperturas"],pressmaq:["banca","pressmanc"],
+  banca:["pressmaq","pressmanc"],pressmanc:["pressmaq","banca"],inclinado:["pressinclmaq","aperturasmaq"],aperturas:["aperturasmaq","pressmaq"],aperturasmaq:["aperturas","pressmaq"],pressmaq:["banca","pressmanc"],
   militar:["hombromanc","hombromaq"],hombromanc:["hombromaq","militar"],hombromaq:["hombromanc","militar"],
   laterales:["lateralpolea"],lateralpolea:["laterales"],facepull:["pajarosmaq","pajaros"],pajaros:["pajarosmaq","facepull"],pajarosmaq:["facepull","pajaros"],
   remo:["remomaq","remomanc"],remomaq:["remo","remomanc"],remopolea:["remomaq","remomanc"],remomanc:["remomaq","remopolea"],
@@ -810,7 +811,7 @@ const ALTS={
 const MUSCLES=[["pecho","Pecho",10],["espalda","Espalda",12],["hombro_ant","Hombro frontal",6],["hombro_lat","Hombro lateral",8],["hombro_post","Hombro posterior",8],["biceps","Bíceps",8],["triceps","Tríceps",8],["cuad","Cuádriceps",10],["isquios","Isquios",8],["gluteo","Glúteo",8],["gemelos","Gemelos",6]];
 const MUSC=(()=>{
   const press={pecho:1,triceps:.5,hombro_ant:.5},row={espalda:1,biceps:.5,hombro_post:.5},pull={espalda:1,biceps:.5},ohp={hombro_ant:1,triceps:.5,hombro_lat:.5};
-  return{banca:press,inclinado:press,pressmanc:press,pressmaq:press,pressinclmaq:press,aperturas:{pecho:1},
+  return{banca:press,inclinado:press,pressmanc:press,pressmaq:press,pressinclmaq:press,aperturas:{pecho:1},aperturasmaq:{pecho:1},
     remo:row,remopolea:row,remomanc:row,remomaq:row,dominadas:pull,jalon:pull,jalonsupino:{espalda:1,biceps:.75},jalonneutro:pull,
     militar:ohp,hombromanc:ohp,hombromaq:ohp,laterales:{hombro_lat:1},lateralpolea:{hombro_lat:1},facepull:{hombro_post:1},pajaros:{hombro_post:1},pajarosmaq:{hombro_post:1},
     curl:{biceps:1},curlalterno:{biceps:1},curlz:{biceps:1},curlpolea:{biceps:1},curlmartillo:{biceps:1},triceps:{triceps:1},tricepsnuca:{triceps:1},pressfrances:{triceps:1},
@@ -949,7 +950,7 @@ const dayList=dr=>dr.skip&&dr.skip.length?dayAll(dr).filter(id=>!dr.skip.include
 /* ---------- Molestias ---------- */
 /* Ejercicios que más cargan cada zona */
 const PAIN={
-  hombro:["Hombro",["banca","pressmanc","inclinado","pressmaq","pressinclmaq","aperturas","militar","hombromanc","hombromaq","laterales","lateralpolea","dominadas","tricepsnuca"]],
+  hombro:["Hombro",["banca","pressmanc","inclinado","pressmaq","pressinclmaq","aperturas","aperturasmaq","militar","hombromanc","hombromaq","laterales","lateralpolea","dominadas","tricepsnuca"]],
   codo:["Codo",["pressfrances","tricepsnuca","triceps","curl","curlalterno","curlz","curlpolea","curlmartillo","dominadas","jalonsupino"]],
   muneca:["Muñeca",["banca","militar","pressmanc","hombromanc","inclinado","curl","curlalterno","curlz","pressfrances"]],
   cuello:["Cuello",["militar","hombromanc","hombromaq","sentadilla","dominadas"]],
@@ -1309,13 +1310,14 @@ function front(k,o){
   return h+(o.sit?"":grd);
 }
 const FR={
+ flym:{a0:0,a1:0,r0:1,r1:.2,eq:"hnd",sit:1},
  fly:{a0:8,a1:12,r0:1,r1:.22,eq:"cab2"},
  lat:{a0:84,a1:-4,r0:1,r1:1,eq:"db"},
  latc:{a0:84,a1:-4,r0:1,r1:1,eq:"cab"},
  rearm:{a0:0,a1:0,r0:.2,r1:1,eq:"hnd",sit:1}
 };
 const MAP={sentadilla:"squat",hacksquat:"hack",prensa:"press",bulgara:"split",zancadas:"lunge",muerto:"dead",trapbar:"dead",rumano:"rdl",rumanomanc:"rdlm",hipthrust:"thrust",hipmaq:"thrustm",
- banca:"bench",pressmanc:"benchd",pressmaq:"chestm",inclinado:"incl",pressinclmaq:"inclm",aperturas:"fly",militar:"ohp",hombromanc:"ohpd",hombromaq:"ohpm",
+ banca:"bench",pressmanc:"benchd",pressmaq:"chestm",inclinado:"incl",pressinclmaq:"inclm",aperturas:"fly",aperturasmaq:"flym",militar:"ohp",hombromanc:"ohpd",hombromaq:"ohpm",
  remo:"row",remomanc:"rowd",remopolea:"crow",remomaq:"mrow",jalon:"pull",jalonneutro:"pull",jalonsupino:"pull",dominadas:"chin",
  curl:"curl",curlalterno:"curl",curlz:"curlbar",curlmartillo:"curlh",curlpolea:"curlc",triceps:"push",tricepsnuca:"ext",pressfrances:"skull",
  cuadriceps:"legext",femoral:"legcurl",femoraltumb:"legcurlp",gemelos:"calf",gemelossent:"calfs",facepull:"face",
@@ -1587,7 +1589,7 @@ document.addEventListener("submit",async ev=>{
 });
 sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY"){recovery=true;MODE="auth";render();}});
 function accountCard(){
-  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 20 · sube peso a las 12 reps, más pecho y hombro posterior</p></div>';
+  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 21 · peso arriba a las 12 reps, más pecho y hombro posterior, aperturas en máquina</p></div>';
 }
 /* 20 dic 2026: tope de 12 reps y más pecho y hombro posterior en la rutina del entrenador.
    Si hay una sesión empezada hoy, espera a la siguiente vez que se abra la app. */
@@ -1599,7 +1601,7 @@ function migratePecho(){
   if(dr&&dr.items&&dr.date===new Date().toDateString()&&draftTouched(dr))return;
   S.program[0].ex=["banca","remopolea","inclinado","pajarosmaq","jalon","triceps"];S.program[0].focus="Pecho, espalda y hombro posterior";
   S.program[2].ex=["militar","jalonneutro","remopolea","laterales","facepull","curlalterno"];S.program[2].focus="Hombro y espalda · empujes y tirones verticales";
-  S.program[3].ex=["pressmanc","pajarosmaq","jalonsupino","aperturas","lateralpolea","curlz","pressfrances"];S.program[3].focus="Segundo día de pecho y hombro posterior · brazos al final";
+  S.program[3].ex=["pressmanc","pajarosmaq","jalonsupino","aperturasmaq","lateralpolea","curlz","pressfrances"];S.program[3].focus="Segundo día de pecho y hombro posterior · brazos al final";
   S.program.forEach(d=>d.ex.forEach(id=>ensureEx(id)));
   const base=SCHEMES[curPhase()];
   Object.entries({banca:1,facepull:0,curlz:-1,pressfrances:-1}).forEach(([id,b])=>{const e=S.ex[id];e.bonus=b;e.sets=base[LIB[id].kind][0]+b;});
@@ -1620,6 +1622,14 @@ function migratePecho(){
   if(pj.weight===66){pj.weight=60;pj.fails=0;pj.status="down";pj.targets=Array(pj.sets).fill(10);pj.reason="Llevabas 4 sesiones clavado en 66 kg al fallo. Baja a 60 kg, pausa de 1 s atrás y deja 2 en recámara. Ahora lo haces dos días por semana.";}
   S.mPecho=1;S.rev=(S.rev||0)+1;saveProfile();
   setTimeout(()=>toast("Rutina actualizada: más pecho y hombro posterior, y subida de peso a las 12 reps."),600);
+}
+/* Por si la v20 ya se había abierto con las aperturas en polea: pasan a la máquina */
+function migrateAperturas(){
+  if(!S||ROLE!=="coach"||!S.mPecho||S.mApMaq)return;
+  const d=S.program.find(x=>x.name==="Torso C"),k=d?d.ex.indexOf("aperturas"):-1,dr=ls.get("lh-draft");
+  if(k>=0&&dr&&dr.items&&dr.date===new Date().toDateString()&&draftTouched(dr))return;
+  if(k>=0&&!d.ex.includes("aperturasmaq")){d.ex[k]="aperturasmaq";ensureEx("aperturasmaq");S.rev=(S.rev||0)+1;}
+  S.mApMaq=1;saveProfile();
 }
 async function boot(){
   MODE="loading";render();
@@ -1671,7 +1681,7 @@ async function boot(){
     });
     S.mCurl=1;S.rev=(S.rev||0)+1;saveProfile();
   }
-  migratePecho();
+  migratePecho();migrateAperturas();
   const d=ls.get("lh-draft");
   if(S&&d&&S.program[d.day]&&dayList(d).every(id=>d.items[id]&&LIB[id]))draft=d;
   render();
