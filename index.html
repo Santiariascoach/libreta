@@ -843,7 +843,7 @@ const TEMPLATES={
 /* [series, reps mínimas, reps máximas] */
 const SCHEMES={
   fuerza:{main:[4,4,6],acc:[3,8,12],label:"Fuerza",desc:"Pocas reps, mucho peso"},
-  hipertrofia:{main:[3,6,10],acc:[3,10,15],label:"Músculo",desc:"Rango medio, más volumen"},
+  hipertrofia:{main:[3,6,10],acc:[3,8,12],label:"Músculo",desc:"Rango medio, más volumen"},
   mixto:{main:[4,5,8],acc:[3,8,12],label:"Mixto",desc:"Fuerza y músculo a la vez"}
 };
 const PLATES=[[25,"--p25",44],[20,"--p20",44],[15,"--p15",40],[10,"--p10",34],[5,"--p5",26],[2.5,"--p2",20],[1.25,"--p1",16]];
@@ -1381,11 +1381,18 @@ function defaultDay(){
 /* Doble progresión: rango de reps → al tope en todas las series, sube peso; por debajo del mínimo 2 veces, baja un 10 %. */
 function progress(e,done){
   const min=e.repMin,max=e.repMax,reps=done.reps,w=done.w,rpe=rpeOf(done);
+  const prev=e.last;
   e.weight=w;
   e.last={w,reps:reps.slice(),effort:done.effort||null,rpe,date:done.date};
   const allTop=reps.every(r=>r>=max),anyLow=reps.some(r=>r<min),list=reps.join("/"),rt=rpe!=null?" a RPE "+fmt(rpe):"";
   const isBW=LIB[e.id].equip==="peso";
-  if(allTop){
+  /* Con 12 o más reps de tope, el peso sube cuando salen con 2 o más en recámara (RPE 8 o menos).
+     Si costaron más, se repiten una vez; a la segunda, o si pasó del tope en todas, sube igual. */
+  const again=prev&&prev.w===w&&prev.reps.length>=reps.length&&prev.reps.every(r=>r>=max),over=reps.every(r=>r>max);
+  if(allTop&&max>=12&&rpe!=null&&rpe>=9&&!again&&!over){
+    e.fails=0;e.targets=Array(e.sets).fill(max);e.status="hold";
+    e.reason="Hiciste "+list+rt+": ya estás en "+max+", pero muy justo. Repite "+max+" con el mismo peso; si salen con 2 en recámara, o las repites, la próxima vez subes peso y bajas a "+min+" reps.";
+  }else if(allTop){
     const dbl=rpe!=null&&rpe<=7,step=dbl?e.inc*2:e.inc;
     e.weight=roundW(e,w+step);e.fails=0;e.targets=Array(e.sets).fill(min);e.status="up";
     e.reason="Hiciste "+list+" con "+unitW(e.id,w)+rt+": tope del rango ("+max+") en todas. Sube "+fmt(step)+" kg"+(isBW?" de lastre":"")+(dbl?" (doble salto: te sobraban 3 o más reps)":"")+" y vuelve a "+min+" reps."+(rpe>=10?" Llegaste al fallo: cuida la técnica con el peso nuevo.":"");
@@ -1580,7 +1587,39 @@ document.addEventListener("submit",async ev=>{
 });
 sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY"){recovery=true;MODE="auth";render();}});
 function accountCard(){
-  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 19 · curl alterno y curl con barra Z</p></div>';
+  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 20 · sube peso a las 12 reps, más pecho y hombro posterior</p></div>';
+}
+/* 20 dic 2026: tope de 12 reps y más pecho y hombro posterior en la rutina del entrenador.
+   Si hay una sesión empezada hoy, espera a la siguiente vez que se abra la app. */
+function migratePecho(){
+  if(!S||ROLE!=="coach"||S.mPecho)return;
+  const names=["Torso A","Pierna","Torso B","Torso C"];
+  if(S.program.length!==4||!names.every((n,i)=>S.program[i].name===n))return;
+  const dr=ls.get("lh-draft");
+  if(dr&&dr.items&&dr.date===new Date().toDateString()&&draftTouched(dr))return;
+  S.program[0].ex=["banca","remopolea","inclinado","pajarosmaq","jalon","triceps"];S.program[0].focus="Pecho, espalda y hombro posterior";
+  S.program[2].ex=["militar","jalonneutro","remopolea","laterales","facepull","curlalterno"];S.program[2].focus="Hombro y espalda · empujes y tirones verticales";
+  S.program[3].ex=["pressmanc","pajarosmaq","jalonsupino","aperturas","lateralpolea","curlz","pressfrances"];S.program[3].focus="Segundo día de pecho y hombro posterior · brazos al final";
+  S.program.forEach(d=>d.ex.forEach(id=>ensureEx(id)));
+  const base=SCHEMES[curPhase()];
+  Object.entries({banca:1,facepull:0,curlz:-1,pressfrances:-1}).forEach(([id,b])=>{const e=S.ex[id];e.bonus=b;e.sets=base[LIB[id].kind][0]+b;});
+  Object.values(S.ex).forEach(e=>{
+    if(!LIB[e.id])return;
+    if(e.repMin===10&&e.repMax===15){
+      e.repMin=8;e.repMax=12;
+      const l=e.last;
+      if(e.weight==null)e.reason="Primera vez: elige un peso con el que harías 12 reps dejando 2 en recámara.";
+      else if(l&&l.w===e.weight){e.last=null;e.fails=0;progress(e,l);for(let i=l.reps.length;i<e.sets;i++)e.targets[i]=e.targets[l.reps.length-1];}
+    }
+    const t=(e.targets||[]).slice(0,e.sets);while(t.length<e.sets)t.push(t.length?t[t.length-1]:e.repMin);e.targets=t;
+  });
+  /* Elevación lateral en polea: saltos de 1 kg, porque 2,5 kg sobre 4,5 es demasiado */
+  S.ex.lateralpolea.inc=1;
+  /* Pájaros: cuatro sesiones iguales al fallo con 66 kg */
+  const pj=S.ex.pajarosmaq;
+  if(pj.weight===66){pj.weight=60;pj.fails=0;pj.status="down";pj.targets=Array(pj.sets).fill(10);pj.reason="Llevabas 4 sesiones clavado en 66 kg al fallo. Baja a 60 kg, pausa de 1 s atrás y deja 2 en recámara. Ahora lo haces dos días por semana.";}
+  S.mPecho=1;S.rev=(S.rev||0)+1;saveProfile();
+  setTimeout(()=>toast("Rutina actualizada: más pecho y hombro posterior, y subida de peso a las 12 reps."),600);
 }
 async function boot(){
   MODE="loading";render();
@@ -1632,6 +1671,7 @@ async function boot(){
     });
     S.mCurl=1;S.rev=(S.rev||0)+1;saveProfile();
   }
+  migratePecho();
   const d=ls.get("lh-draft");
   if(S&&d&&S.program[d.day]&&dayList(d).every(id=>d.items[id]&&LIB[id]))draft=d;
   render();
@@ -2661,7 +2701,7 @@ function renderPlan(){
   h+='<div class="card"><h2>Tu ficha</h2><p class="small muted">Tu foto sale en la carta de atleta, y tu peso sirve para medir tu nivel de fuerza (de principiante a élite).</p>'+
   '<div class="ph-row">'+(st.photo?'<img class="ph-mini" src="'+esc(st.photo)+'" alt="Tu foto de perfil">':'<div class="ph-mini ph-empty">Sin foto</div>')+'<div class="ph-btns"><label class="btn ghost ph-up">'+(st.photo?"Cambiar foto":"Subir foto")+'<input type="file" accept="image/*" data-photo="1" hidden></label>'+(st.photo?'<button class="linkbtn" data-act="photo-del">Quitar foto</button>':"")+"</div></div>"+
   '<div class="grid2"><div class="field"><label for="bw">Peso corporal (kg)</label><input class="tinput num" id="bw" data-bw="1" inputmode="decimal" value="'+(st.bw?fmt(st.bw):"")+'" placeholder="kg"></div><div class="field"><label for="ht">Altura (cm)</label><input class="tinput num" id="ht" data-ht="1" inputmode="decimal" value="'+(st.height||"")+'" placeholder="cm"></div></div></div>';
-  h+='<div class="card"><h2>Cómo decide la app</h2><p class="small">Cada ejercicio tiene un <strong>rango de reps</strong>. Mantienes el peso y sumas reps sesión a sesión. Cuando llegas al <strong>tope del rango en todas las series</strong>, sube el peso y vuelves al mínimo. Si marcas «Fácil», el salto es doble. Si dos sesiones seguidas no llegas al mínimo, baja un 10 %. Cada '+(st.deloadEvery||"—")+" semanas toca descarga.</p></div>";
+  h+='<div class="card"><h2>Cómo decide la app</h2><p class="small">Cada ejercicio tiene un <strong>rango de reps</strong>. Mantienes el peso y sumas reps sesión a sesión. Cuando llegas al <strong>tope del rango en todas las series</strong> (12 en los accesorios), sube el peso y vuelves al mínimo. Si esas 12 te costaron RPE 9 o 10, las repites una vez antes de subir. Con RPE 7 o menos, el salto es doble. Si dos sesiones seguidas no llegas al mínimo, baja un 10 %. Cada '+(st.deloadEvery||"—")+" semanas toca descarga.</p></div>";
   S.program.forEach((d,di)=>{
     h+='<div class="card"><h3 style="--sc:'+dayColor(di)+'"><i class="sdot"></i>'+esc(d.name)+'</h3>'+(d.focus?'<p class="small muted">'+esc(d.focus)+'</p>':"")+'<div class="ex-row small muted" style="border-top:0;padding-top:0"><span>Ejercicio</span><span>Peso</span><span>Salto</span></div>'+d.ex.map(id=>{const e=S.ex[id];return '<div class="ex-row"><div class="nm">'+esc(LIB[id].name)+"<span>"+e.sets+"×"+e.repMin+"–"+e.repMax+(e.last?" · última: "+e.last.reps.join("/"):"")+'</span></div><input class="tinput num" aria-label="Peso de '+esc(LIB[id].name)+'" id="pw-'+di+"-"+id+'" data-pw="'+id+'" inputmode="decimal" value="'+(e.weight==null?"":fmt(e.weight))+'" placeholder="kg"><input class="tinput num" aria-label="Salto de peso de '+esc(LIB[id].name)+'" id="pi-'+di+"-"+id+'" data-pi="'+id+'" inputmode="decimal" value="'+fmt(e.inc)+'"></div>';}).join("")+"</div>";
   });
