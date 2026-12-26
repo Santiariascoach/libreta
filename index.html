@@ -1407,8 +1407,10 @@ function planBase(){
   const gymN=wk.filter(f=>f==="gym").length;
   return{days,ok:gymN>=N,gymN,N};
 }
+/* Día a k días vista: los cambios de esta semana no pasan a la siguiente */
+const dayAhead=k=>{const i=todayIdx()+k;return(i<7?planWeek():planBase()).days[i%7];};
 function defaultDay(){
-  if(hasWeek()){const p=planWeek(),t=todayIdx();for(let k=todaySess()?1:0;k<8;k++){const d=p.days[(t+k)%7];if(d.s!=null)return d.s;}}
+  if(hasWeek()){for(let k=todaySess()?1:0;k<8;k++){const d=dayAhead(k);if(d.s!=null)return d.s;}}
   return S.nextDay;
 }
 /* Doble progresión: rango de reps → al tope en todas las series, sube peso; por debajo del mínimo 2 veces, baja un 10 %. */
@@ -1630,7 +1632,7 @@ document.addEventListener("submit",async ev=>{
 });
 sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY"){recovery=true;MODE="auth";render();}});
 function accountCard(){
-  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 24 · sale de los atascos, dejar para luego y pantalla de serie nueva</p></div>';
+  return '<div class="card"><h3>Tu cuenta</h3><p class="small muted">'+esc(MYNAME)+" · "+esc(MYEMAIL)+(ROLE==="coach"?" · entrenador":"")+'</p><button class="btn ghost" data-act="logout">Cerrar sesión</button><p class="small muted">Versión 25 · recupera en otro día una sesión que te saltaste</p></div>';
 }
 /* 20 dic 2026: tope de 12 reps y más pecho y hombro posterior en la rutina del entrenador.
    Si hay una sesión empezada hoy, espera a la siguiente vez que se abra la app. */
@@ -2137,8 +2139,27 @@ const STI={test:"T",up:"↑",down:"↓",reps:"+",hold:"=",start:"●",new:"N",de
 /* Mover sesiones dentro de la semana */
 let wkMove=null,wkPend=null;
 const isMatchIdx=(p,i)=>teamCfg.matchDay===i||p.days[i].foot==="partido";
-const wkCanPick=(p,i,wd)=>i>=todayIdx()&&!wd[i]&&!isMatchIdx(p,i);
+/* De hoy en adelante, cualquier día sin hacer; de los que ya pasaron, solo las sesiones que se quedaron sin hacer */
+const wkCanPick=(p,i,wd)=>!wd[i]&&!isMatchIdx(p,i)&&(i>=todayIdx()||(p.days[i].s!=null&&!p.days[i].opt));
 function wkSwap(days,a,b){const out=days.map((d,i)=>Object.assign({from:i},d));const x=out[a];out[a]=out[b];out[b]=x;return out;}
+/* Llevar la sesión de «a» a «b». Entre días que quedan por venir se intercambian. Si una es de un día que ya
+   pasó, se recupera en el otro y las que hubiera ahí se corren al siguiente día libre de la semana. */
+function wkMoveTo(p,a,b){
+  const t=todayIdx(),wd=weekDone();
+  if(b<t&&a>=t){const x=a;a=b;b=x;}
+  if(a>=t)return{days:wkSwap(p.days,a,b),w:[],a,b};
+  const chain=[a,b],free=d=>d.s==null||d.opt;let i=b;
+  while(!free(p.days[i])){do i++;while(i<7&&(wd[i]||isMatchIdx(p,i)));if(i>6)break;chain.push(i);}
+  const src=p.days.map((d,k)=>Object.assign({from:k},d)),days=src.slice();
+  chain.forEach((k,n)=>{days[chain[(n+1)%chain.length]]=src[k];});
+  const lost=days[a];
+  return{days,a,b,w:lost.s!=null&&!lost.opt?[wkLbl(lost)+" se queda sin hacer: ya no hay días libres esta semana."]:[]};
+}
+/* Qué sesiones cambian de día, para contarlo al terminar */
+function wkTold(p,m){
+  const out=[];for(let i=todayIdx();i<7;i++){const d=m.days[i],o=p.days[i];if(d.s!=null&&!d.opt&&d.s!==o.s)out.push([i===m.b?0:1,wkLbl(d)+" → "+WEEKDAYS[i].toLowerCase()]);}
+  return out.sort((x,y)=>x[0]-y[0]).map(x=>x[1]).join(" · ")||"Semana cambiada";
+}
 function wkWarn(days){
   const p=planWeek(),w=[],isLeg=d=>d&&d.s!=null&&!d.opt&&legDay(S.program[d.s]);
   for(let i=0;i<6;i++)if(isLeg(days[i])&&isLeg(days[i+1]))w.push("Dos días de pierna seguidos ("+WEEKDAYS[i].toLowerCase()+" y "+WEEKDAYS[i+1].toLowerCase()+"): las piernas no llegan recuperadas a la segunda.");
@@ -2155,16 +2176,16 @@ function wkApply(days){
 function wkLbl(d){return d.s!=null?S.program[d.s].name:"descanso";}
 function moveBox(){
   const p=planWeek();
-  if(wkPend){const sw=wkSwap(p.days,wkPend.a,wkPend.b);
+  if(wkPend){
     return'<div class="wmove warn" role="alert"><strong>Ojo con este cambio</strong><ul>'+wkPend.w.map(x=>"<li>"+esc(x)+"</li>").join("")+'</ul><div class="row"><button class="btn primary" data-act="wk-ok">Mover igualmente</button><button class="btn ghost" data-act="wk-cancel">Cancelar</button></div></div>';}
   if(wkMove!=null){const d=p.days[wkMove];
-    return'<div class="wmove"><span><strong>'+esc(wkLbl(d))+'</strong> del '+WEEKDAYS[wkMove].toLowerCase()+': toca el día al que la quieres llevar. Se intercambian.</span><div class="row"><button class="btn ghost" data-act="wk-cancel">Cancelar</button></div></div>';}
-  return'<div class="whint"><span class="small muted">Toca un día para moverlo.</span>'+(weekOv()?'<button class="linkbtn" data-act="wk-reset">Restablecer semana</button>':"")+"</div>";
+    return'<div class="wmove"><span><strong>'+esc(wkLbl(d))+'</strong> del '+WEEKDAYS[wkMove].toLowerCase()+(wkMove<todayIdx()?" (no hecha): toca el día en que la vas a hacer. Si ese día ya tiene sesión, se corre al siguiente día libre.":": toca el día al que la quieres llevar. Se intercambian.")+'</span><div class="row"><button class="btn ghost" data-act="wk-cancel">Cancelar</button></div></div>';}
+  return'<div class="whint"><span class="small muted">'+(p.days.some((d,i)=>i<todayIdx()&&d.s!=null&&!d.opt&&!weekDone().some((x,k)=>x&&(k===i||x.day===wkLbl(d))))?"Toca un día para moverlo. ¿Te saltaste una? Tócala y llévala a hoy.":"Toca un día para moverlo.")+'</span>'+(weekOv()?'<button class="linkbtn" data-act="wk-reset">Restablecer semana</button>':"")+"</div>";
 }
 function weekStrip(){
   if(!hasWeek())return"";
   const p=planWeek(),t=todayIdx(),md=teamCfg.matchDay,wd=weekDone();
-  return '<div class="wstrip'+(wkMove!=null?" picking":"")+'" aria-label="Tu semana">'+p.days.map((d,i)=>{const s=wd[i],miss=!s&&i<t&&d.s!=null&&!d.opt,can=wkCanPick(p,i,wd),tag=can?"button":"div",
+  return '<div class="wstrip'+(wkMove!=null?" picking":"")+'" aria-label="Tu semana">'+p.days.map((d,i)=>{const s=wd[i],miss=!s&&i<t&&d.s!=null&&!d.opt,can=wkCanPick(p,i,wd)&&!(wkMove!=null&&wkMove!==i&&wkMove<t&&i<t),tag=can?"button":"div",
     cls=(d.moved?" moved":"")+(wkMove===i?" src":wkMove!=null?(can?" tgt":" off"):""),at=can?' data-act="wk-pick" data-i="'+i+'" aria-label="'+WEEKDAYS[i]+": "+esc(wkLbl(d))+(wkMove==null?". Tocar para mover":wkMove===i?". Seleccionado":". Llevar aquí")+'"':"";
     if(s)return'<div style="--sc:'+sessColor(s)+'" class="wd done'+(i===t?" today":"")+'" aria-label="'+WEEKDAYS[i]+': '+esc(s.day)+' hecha"><span>'+WD_SHORT[i]+"</span><b>✓</b><i>"+esc(abbr(s.day))+"</i></div>";
     return'<'+tag+(d.s!=null?' style="--sc:'+dayColor(d.s)+'"':"")+' class="wd'+(i===t?" today":"")+(d.s!=null?" gym":"")+(d.opt?" opt":"")+(miss?" miss":"")+cls+'"'+at+'><span>'+WD_SHORT[i]+"</span><b>"+(d.opt?"+":d.s!=null?esc(abbr(S.program[d.s].name)):(i===md||d.foot==="partido")?"P":"·")+"</b><i>"+(miss?"no hecha":(i===md||d.foot==="partido")?"partido":d.opt?"opcional":d.foot==="descanso"?"descanso":"")+"</i></"+tag+">";}).join("")+"</div>"+moveBox();
@@ -2183,8 +2204,7 @@ function weekDone(){const ws=weekStartMs(),out=Array(7).fill(null);SESS.forEach(
 /* Días que faltan hasta la sesión elegida: 0 hoy, 1 mañana… (null si no hay semana fija) */
 function daysUntil(dayIdx){
   if(!hasWeek())return todaySess()?null:0;
-  const p=planWeek(),t=todayIdx();
-  for(let k=todaySess()?1:0;k<8;k++){if(p.days[(t+k)%7].s===dayIdx)return k;}
+  for(let k=todaySess()?1:0;k<8;k++){if(dayAhead(k).s===dayIdx)return k;}
   return null;
 }
 const whenTxt=k=>k==null?"en tu próxima sesión":k===0?"hoy":k===1?"mañana":"el "+WEEKDAYS[(todayIdx()+k)%7].toLowerCase();
@@ -3119,10 +3139,10 @@ document.addEventListener("click",async ev=>{
       if(wkPend){wkPend=null;wkMove=i;break;}
       if(wkMove==null){wkMove=i;break;}
       if(wkMove===i){wkMove=null;break;}
-      const p=planWeek(),sw=wkSwap(p.days,wkMove,i),had=wkWarn(p.days),w=wkWarn(sw).filter(x=>!had.includes(x)),a=wkMove;
+      const p=planWeek(),a=wkMove,m=wkMoveTo(p,a,i),had=wkWarn(p.days),w=m.w.concat(wkWarn(m.days).filter(x=>!had.includes(x)));
       if(w.length){wkPend={a,b:i,w};break;}
-      wkApply(sw);toast(wkLbl(sw[i])+" pasa al "+WEEKDAYS[i].toLowerCase());break;}
-    case"wk-ok":{if(!wkPend)break;const p=planWeek(),b=wkPend.b,sw=wkSwap(p.days,wkPend.a,b);wkApply(sw);toast(wkLbl(sw[b])+" pasa al "+WEEKDAYS[b].toLowerCase());break;}
+      const msg=wkTold(p,m);wkApply(m.days);toast(msg);break;}
+    case"wk-ok":{if(!wkPend)break;const p=planWeek(),m=wkMoveTo(p,wkPend.a,wkPend.b),msg=wkTold(p,m);wkApply(m.days);toast(msg);break;}
     case"wk-cancel":wkMove=null;wkPend=null;break;
     case"wk-reset":S.weekOv=null;wkMove=null;wkPend=null;saveProfile();if(draft&&!draftTouched(draft)){draft=freshDraft(null,draft.ready);saveDraft();}toast("Semana restablecida");break;
     case"train-anyway":draft.anyway=true;saveDraft();break;
